@@ -16,6 +16,7 @@ M.SCHEME = "gin"
 -- arbitrary module.
 local VIEWS = {
   blame = true,
+  branch = true,
   buffer = true,
   diff = true,
   edit = true,
@@ -25,7 +26,10 @@ local VIEWS = {
   patch = true,
   reflog = true,
   show = true,
+  stash = true,
   status = true,
+  tag = true,
+  worktree = true,
 }
 
 ---How a view reads git and makes sense of what it prints.

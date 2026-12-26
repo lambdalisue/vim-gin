@@ -253,13 +253,14 @@ function M.keymaps(list)
   return maps
 end
 
-function M.input(prompt, completion, to_list)
+function M.input(prompt, completion, to_list, text)
   if type(completion) == "table" then
     vim.fn.setbufvar("%", "gin_input_candidates", to_list(completion))
     completion = "customlist,gin#input#complete"
   end
   -- input() rejects an empty completion with E180, so none is given then.
-  local answer = completion ~= "" and vim.fn.input(prompt, "", completion) or vim.fn.input(prompt)
+  local answer = completion ~= "" and vim.fn.input(prompt, text or "", completion)
+    or vim.fn.input(prompt, text or "")
   if answer == "" then
     return nil
   end
@@ -533,8 +534,17 @@ function M.cd(scope, path)
   M.ex(scope .. " " .. vim.fn.fnameescape(path))
 end
 
-function M.yank(text)
-  vim.fn.setreg(vim.fn.eval("v:register"), text)
+function M.yank(text, register)
+  vim.fn.setreg(register or vim.fn.eval("v:register"), text)
+end
+
+function M.browser()
+  for _, name in ipairs(vim.fn.has("mac") == 1 and { "open" } or { "wslview", "xdg-open" }) do
+    if vim.fn.executable(name) == 1 then
+      return { name }
+    end
+  end
+  return nil
 end
 
 ---Remember the view of every window showing `bufnr`, and return a function

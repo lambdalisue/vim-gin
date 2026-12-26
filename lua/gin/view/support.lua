@@ -112,6 +112,28 @@ function M.commit(ctx, argv)
   end)
 end
 
+---Add the actions that stash what the worktree has.
+---@param actions table<string, gin.Action>
+function M.stash_actions(actions)
+  for name, def in pairs({
+    ["stash:all"] = { "stash every change, new files as well", "--include-untracked" },
+    ["stash:keep-index"] = {
+      "stash every change, new files as well, leaving what is staged there too",
+      "--include-untracked",
+      "--keep-index",
+    },
+    ["stash:staged"] = { "stash what is staged alone", "--staged" },
+  }) do
+    actions[name] = {
+      desc = def[1],
+      changes = true,
+      fn = function(ctx)
+        M.change(ctx, { M.join({ "stash", "push", "--quiet" }, { def[2], def[3] }) })
+      end,
+    }
+  end
+end
+
 ---Open the view `name` from an action, in the worktree of the buffer acted on.
 ---@param ctx gin.ActionContext
 ---@param name string

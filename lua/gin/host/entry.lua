@@ -32,8 +32,21 @@ end
 ---@param line string its arguments as typed
 ---@param bang integer
 ---@param mods string
-function M.view(name, line, bang, mods)
-  report(require("gin.command.views").run, gin, host, name, line, { bang = bang == 1, mods = mods })
+---@param first integer the first line of the range, 0 without one
+---@param last integer
+function M.view(name, line, bang, mods, first, last)
+  report(require("gin.command.views").run, gin, host, name, line, {
+    bang = bang == 1,
+    mods = mods,
+    first = first > 0 and first or nil,
+    last = first > 0 and last or nil,
+  })
+end
+
+---Change the current directory to the root of the worktree.
+---@param scope "cd"|"lcd"|"tcd"
+function M.cd(scope)
+  report(require("gin.command.cd").run, gin, host, scope)
 end
 
 ---Fill a gin:// buffer the editor is reading (BufReadCmd).

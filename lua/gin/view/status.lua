@@ -233,6 +233,19 @@ actions["discard:worktree"] = {
   end,
 }
 
+support.stash_actions(actions)
+
+actions.stash = {
+  desc = "stash every change of the files, staged or not",
+  changes = true,
+  fn = function(ctx)
+    local names = support.pathspecs(all_names(paths_of(ctx)))
+    support.change(ctx, {
+      support.join({ "stash", "push", "--quiet", "--include-untracked" }, names),
+    })
+  end,
+}
+
 actions.commit = {
   desc = "commit what is staged",
   changes = true,

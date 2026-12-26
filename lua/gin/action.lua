@@ -188,6 +188,7 @@ local GOES = {
 ---is reached by name.
 local CHANGES = {
   amend = { "J" },
+  add = { "o" },
   ["branch:new"] = { "o" },
   ["branch:set"] = { "gB" },
   ["cherry-pick"] = { "p" },
@@ -199,12 +200,12 @@ local CHANGES = {
   drop = { "dd", "d" },
   fixup = { "J", "J" },
   patch = { "gS" },
+  remove = { "dd", "d" },
   rename = { "cw" },
   reword = { "cw" },
   split = { "gS" },
   switch = { "i" },
   toggle = { "x", "x" },
-  ["worktree:add"] = { "o" },
 }
 
 ---The default keys of `view_def` as { lhs, action, mode }, in normal mode

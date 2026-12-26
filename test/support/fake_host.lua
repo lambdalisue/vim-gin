@@ -198,6 +198,10 @@ function M.new(opts)
     host.yanked[#host.yanked + 1] = text
   end
 
+  function host.browser()
+    return { "browser" }
+  end
+
   host.cds = {}
 
   function host.cd(scope, path)

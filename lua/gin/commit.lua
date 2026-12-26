@@ -41,9 +41,10 @@ local function unknown_around(of, meta, lnum)
       local entry = meta.entries[l]
       if entry and entry ~= last then
         last, seen = entry, seen + 1
-        if of[entry[1]] == nil and not listed[entry[1]] then
-          listed[entry[1]] = true
-          ids[#ids + 1] = entry[1]
+        local id = entry[1]
+        if id and of[id] == nil and not listed[id] then
+          listed[id] = true
+          ids[#ids + 1] = id
         end
         if seen >= way[4] then
           break
@@ -64,7 +65,7 @@ end
 ---@return gin.CommitSummary?
 function M.at(host, meta, lnum, gin)
   local entry = view.get(meta.view).commits and meta.entries[lnum]
-  if not entry then
+  if not entry or not entry[1] then
     return nil
   end
   known[host] = known[host] or {}

@@ -27,7 +27,7 @@ and how many are not, and shows both changes.
 | `yy` | yank the path |
 
 `x`, `d` and `y` act on every line selected in visual mode. More actions, such
-as unstaging without a look at the box, are chosen by name with `a`; `?` lists
+as unstaging without a look at the box or stashing, are chosen by name with `a`; `?` lists
 them with their keys. `<CR>` never changes the repository.
 
 git keeps nothing of what `dd` discards, so it always asks first. `J` asks

@@ -2,78 +2,25 @@
 -- options of vim-gin, then the arguments of its git command.
 
 local args = require("gin.args")
+local place = require("gin.command.path")
 local view = require("gin.view")
 
 local M = {}
 
 ---@class gin.ViewCommand: gin.CompletedCommand
 ---@field view? string the view its arguments are for, unless it has a `run`
----@field run? fun(gin: gin.Api, host: gin.Host, words: string[], opts: { bang?: boolean, mods?: string })
+---@field run? fun(gin: gin.Api, host: gin.Host, words: string[], opts: gin.ViewCommandOptions)
+
+---How an Ex command was given.
+---@class gin.ViewCommandOptions
+---@field bang? boolean
+---@field mods? string
+---@field first? integer the first line of the range, when one was given
+---@field last? integer
 
 ---The options of a view that reads what git prints: a processor would leave
 ---the view nothing to act on.
 local OPTIONS = { opener = "value", monochrome = "flag", filetype = "value" }
-
----`path`, typed relative to the root or to the current directory or in full,
----relative to the root.
----@param host gin.Host
----@param root string
----@param path string
----@return string
-local function within(host, root, path)
-  local worktree = require("gin.worktree")
-  if path:sub(1, 1) ~= "/" then
-    if host.is_file(root .. "/" .. path) then
-      return path
-    end
-    local here = worktree.absolute(path, host.cwd(), host.realpath)
-    if not host.is_file(here) then
-      return path
-    end
-    path = here
-  end
-  for _, candidate in ipairs({ path, host.realpath(path) }) do
-    if candidate:sub(1, #root + 1) == root .. "/" then
-      return candidate:sub(#root + 2)
-    end
-  end
-  error(("gin: %s is not in the worktree at %s"):format(path, root), 0)
-end
-
----The commit and the file the arguments `[{commit}] [{path}]` name, the file
----of the current buffer by default. A word alone is a file when there is one
----of that name, and a commit when git knows it as one.
----@param gin gin.Api
----@param host gin.Host
----@param words string[]
----@return string root
----@return string path
----@return string? rev
-local function file_arguments(gin, host, words)
-  local root = gin.root()
-  if not root then
-    error("gin: not in a Git repository", 0)
-  end
-  local rev, path
-  if words[1] == "--" then
-    path = words[2]
-  elseif words[2] == "--" then
-    rev, path = words[1], words[3]
-  elseif words[2] then
-    rev, path = words[1], words[2]
-  elseif words[1] then
-    local word = words[1]
-    local found = host.is_file(root .. "/" .. word)
-      or host.is_file(require("gin.worktree").absolute(word, host.cwd(), host.realpath))
-    local query = { "rev-parse", "--verify", "--quiet", word .. "^{commit}" }
-    if not found and gin.git(query, { cwd = root }).code == 0 then
-      rev = word
-    else
-      path = word
-    end
-  end
-  return root, path and within(host, root, path) or require("gin.expand").path(host), rev
-end
 
 -- The options of git blame that take the word after them as their value.
 local VALUED = { ["-L"] = true, ["-S"] = true, ["--contents"] = true, ["--date"] = true }
@@ -108,10 +55,22 @@ end
 
 ---@type table<string, gin.ViewCommand>
 M.COMMANDS = {
-  GinStatus = { name = "GinStatus", shortest = 5, view = "status", options = OPTIONS },
+  GinStatus = { name = "GinStatus", shortest = 7, view = "status", options = OPTIONS },
   GinDiff = { name = "GinDiff", shortest = 4, view = "diff", options = view.OPTIONS },
-  GinLog = { name = "GinLog", shortest = 4, view = "log", options = OPTIONS },
+  GinLog = { name = "GinLog", shortest = 5, view = "log", options = OPTIONS },
   GinShow = { name = "GinShow", shortest = 5, view = "show", options = OPTIONS },
+  GinBranch = { name = "GinBranch", shortest = 6, view = "branch", options = OPTIONS },
+  GinTag = { name = "GinTag", shortest = 5, view = "tag", options = OPTIONS },
+  GinStash = { name = "GinStash", shortest = 7, view = "stash", options = OPTIONS },
+  GinWorktree = { name = "GinWorktree", shortest = 4, view = "worktree", options = OPTIONS },
+  GinBrowse = {
+    name = "GinBrowse",
+    shortest = 6,
+    options = require("gin.command.browse").OPTIONS,
+    run = function(gin, host, words, opts)
+      require("gin.command.browse").run(gin, host, words, opts.first, opts.last)
+    end,
+  },
   GinReflog = { name = "GinReflog", shortest = 4, view = "reflog", options = OPTIONS },
   GinBlame = {
     name = "GinBlame",
@@ -121,7 +80,7 @@ M.COMMANDS = {
       local options, rest = args.parse(words)
       args.validate(options, OPTIONS)
       local flags, files = blame_arguments(rest)
-      local root, path, rev = file_arguments(gin, host, files)
+      local root, path, rev = place.file(gin, host, files)
       local argv = { rev }
       for _, word in ipairs(flags) do
         argv[#argv + 1] = word
@@ -153,7 +112,7 @@ M.COMMANDS = {
     run = function(gin, host, words, opts)
       local options, rest = args.parse(words)
       args.validate(options, { opener = "value" })
-      local root, path, rev = file_arguments(gin, host, rest)
+      local root, path, rev = place.file(gin, host, rest)
       local opener = options.opener
       view.open(gin, host, rev and "file" or "edit", rev and { rev, path } or { path }, {
         cwd = root,
@@ -170,7 +129,7 @@ M.COMMANDS = {
     run = function(gin, host, words)
       local options, rest = args.parse(words)
       args.validate(options, {})
-      local root, path, rev = file_arguments(gin, host, rest)
+      local root, path, rev = place.file(gin, host, rest)
       require("gin.command.patch").open(gin, host, root, path, rev)
     end,
   },
@@ -201,7 +160,7 @@ end
 ---@param host gin.Host
 ---@param name string
 ---@param line string
----@param opts { bang?: boolean, mods?: string }
+---@param opts gin.ViewCommandOptions
 function M.run(gin, host, name, line, opts)
   local command = M.COMMANDS[name]
   if not command then

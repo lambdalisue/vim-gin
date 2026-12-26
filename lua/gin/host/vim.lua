@@ -14,6 +14,7 @@ local M = {
   buffer_name = common.buffer_name,
   confirm = common.confirm,
   yank = common.yank,
+  browser = common.browser,
   cd = common.cd,
   mark_saved = common.mark_saved,
   secret = common.secret,
@@ -32,8 +33,8 @@ local M = {
   setting = common.setting,
 }
 
-function M.input(prompt, completion)
-  return common.input(prompt, completion, M.to_list)
+function M.input(prompt, completion, text)
+  return common.input(prompt, completion, M.to_list, text)
 end
 
 function M.leave(bufnr, previous)

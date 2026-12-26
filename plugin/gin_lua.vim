@@ -40,14 +40,22 @@ function! s:complete_view(arglead, cmdline, cursorpos) abort
 endfunction
 
 for s:name in ['GinStatus', 'GinDiff', 'GinEdit', 'GinPatch', 'GinLog', 'GinShow',
-      \ 'GinBlame', 'GinReflog']
+      \ 'GinBlame', 'GinReflog', 'GinBranch', 'GinTag', 'GinStash', 'GinWorktree']
   execute printf(
         \ 'command! -bang -nargs=* -complete=customlist,%s %s'
-        \ . ' call luaeval(''require("gin.host.entry").view(_A[1], _A[2], _A[3], _A[4])'','
+        \ . ' call luaeval(''require("gin.host.entry").view(_A[1], _A[2], _A[3], _A[4], 0, 0)'','
         \ . ' [''%s'', <q-args>, <bang>0, <q-mods>])',
         \ expand('<SID>') . 'complete_view', s:name, s:name)
 endfor
 unlet s:name
+
+command! -range=0 -nargs=* -complete=customlist,s:complete_view GinBrowse
+      \ call luaeval('require("gin.host.entry").view(_A[1], _A[2], 0, "", _A[3], _A[4])',
+      \ ['GinBrowse', <q-args>, <count> ? <line1> : 0, <line2>])
+
+command! -bar -nargs=0 GinCd call luaeval('require("gin.host.entry").cd("cd")')
+command! -bar -nargs=0 GinLcd call luaeval('require("gin.host.entry").cd("lcd")')
+command! -bar -nargs=0 GinTcd call luaeval('require("gin.host.entry").cd("tcd")')
 
 function! s:highlight() abort
   highlight default link GinCursorEntry CursorLine

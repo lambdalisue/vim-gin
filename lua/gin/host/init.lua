@@ -54,12 +54,16 @@
 ---The mappings local to the current buffer.
 ---@field keymaps fun(): { lhs: string, rhs: string, mode: string }[]
 ---Ask for a line of text, completed as `completion` says unless it is "", or
----from the candidates it lists; nil when nothing was entered.
----@field input fun(prompt: string, completion: string|string[]): string?
+---from the candidates it lists, `text` being there to edit; nil when nothing
+---was entered.
+---@field input fun(prompt: string, completion: string|string[], text?: string): string?
 ---Ask a yes-or-no question, no being the answer when none is given.
 ---@field confirm fun(prompt: string): boolean
----Put `text` in the register the user asked for (v:register).
----@field yank fun(text: string)
+---Put `text` in `register`, or in the one the user asked for (v:register).
+---@field yank fun(text: string, register?: string)
+---The command that opens the address it is given in the browser of the
+---system; nil where there is none.
+---@field browser fun(): string[]?
 ---Change the current directory with `scope`: "cd", "lcd" or "tcd".
 ---@field cd fun(scope: "cd"|"lcd"|"tcd", path: string)
 ---Whether the user splits windows for diffs vertically.
