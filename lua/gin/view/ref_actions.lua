@@ -39,10 +39,10 @@ end
 ---@param noun string
 function M.add(actions, noun)
   action.openers(actions, "show", "show the commit of the " .. noun, function(ctx, opener)
-    support.open(ctx, "show", { M.refs(ctx)[1][3] }, opener)
+    support.open(ctx, "show", { M.refs(ctx)[1][3], "--" }, opener)
   end)
   action.openers(actions, "log", "show the log up to the " .. noun, function(ctx, opener)
-    support.open(ctx, "log", { M.refs(ctx)[1][3] }, opener)
+    support.open(ctx, "log", { M.refs(ctx)[1][3], "--" }, opener)
   end)
   action.openers(
     actions,

@@ -30,7 +30,9 @@ and how many are not, and shows both changes.
 as unstaging without a look at the box or stashing, are chosen by name with `a`; `?` lists
 them with their keys. `<CR>` never changes the repository.
 
-git keeps nothing of what `dd` discards, so it always asks first. `J` asks
+git keeps nothing of what `dd` discards, so it always asks first. It refuses to
+write a file back over one git does not know, and leaves a submodule or a
+repository inside to itself. `J` asks
 only when the last commit is in a remote-tracking branch already.
 
 ## When git stopped in the middle

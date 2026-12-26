@@ -1,7 +1,18 @@
 local fake_host = require("support.fake_host")
 local bare = require("gin.command.bare")
 
-local PLAIN = { "git", "--no-pager", "-c", "color.ui=false" }
+local PLAIN = {
+  "git",
+  "--no-pager",
+  "-c",
+  "color.ui=false",
+  "-c",
+  "color.diff=false",
+  "-c",
+  "color.status=false",
+  "-c",
+  "color.branch=false",
+}
 
 local function plain(...)
   local argv = {}

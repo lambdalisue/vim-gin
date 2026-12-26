@@ -166,19 +166,120 @@ local function has_head(ctx)
   return support.query(ctx, { "rev-parse", "--verify", "--quiet", "HEAD" }).code == 0
 end
 
+---Refuse to write `names` over what git does not know, as that would go
+---unasked: a file put where one was renamed or taken out of the index, a
+---directory where a file was, or a file where the directory of one was.
+---@param ctx gin.ActionContext
+---@param names string[]
+local function refuse_in_the_way(ctx, names)
+  local root = ctx.meta.parsed.root .. "/"
+  local function refuse(name)
+    error(("gin: %s is in the way, and git does not keep it; move it away first"):format(name), 0)
+  end
+  local others = support.ask(
+    ctx,
+    support.join({ "ls-files", "--others", "--directory", "-z" }, support.pathspecs(names))
+  )
+  if others ~= "" then
+    refuse((others:match("^[^%z]+")))
+  end
+  local written = {}
+  for _, name in ipairs(names) do
+    written[name] = true
+  end
+  ---Whether git knows the files in the directory `name`, and all of them are
+  ---to be written again.
+  local function goes_too(name)
+    local within =
+      support.ask(ctx, support.join({ "ls-files", "--cached", "-z" }, support.pathspecs({ name })))
+    for file in within:gmatch("[^%z]+") do
+      if file == name or not written[file] then
+        return false
+      end
+    end
+    return within ~= ""
+  end
+  for _, name in ipairs(names) do
+    if ctx.host.is_dir(root .. name) and not goes_too(name) then
+      refuse(name)
+    end
+    local parent = name:match("^(.*)/")
+    while parent do
+      local file = ctx.host.is_link(root .. parent) or ctx.host.is_file(root .. parent)
+      if file and not written[parent] then
+        refuse(parent)
+      end
+      parent = parent:match("^(.*)/")
+    end
+  end
+end
+
+---Refuse `names` when a pathspec of one takes a file that is not among them,
+---as where a directory gave way to a file of its name.
+---@param ctx gin.ActionContext
+---@param names string[]
+local function refuse_others_within(ctx, names)
+  local given = {}
+  for _, name in ipairs(names) do
+    given[name] = true
+  end
+  local listings = { support.join({ "ls-files", "--cached", "-z" }, support.pathspecs(names)) }
+  if has_head(ctx) then
+    listings[2] = support.join(
+      { "--literal-pathspecs", "ls-tree", "-r", "--name-only", "--full-tree", "-z", "HEAD", "--" },
+      names
+    )
+  end
+  for _, argv in ipairs(listings) do
+    for name in support.ask(ctx, argv):gmatch("[^%z]+") do
+      if not given[name] then
+        error(("gin: %s would be discarded too; choose it as well"):format(name), 0)
+      end
+    end
+  end
+end
+
+---Refuse to discard what is a repository of its own: git would leave it as
+---it is without a word.
+---@param ctx gin.ActionContext
+---@param paths gin.StatusPath[]
+local function refuse_repositories(ctx, paths)
+  for _, found in ipairs(paths) do
+    local marker = ctx.meta.parsed.root .. "/" .. found.path .. ".git"
+    if found.untracked and (ctx.host.is_dir(marker) or ctx.host.is_file(marker)) then
+      error(("gin: %s is a repository of its own; delete it yourself"):format(found.path), 0)
+    end
+  end
+  local listed = support.ask(
+    ctx,
+    support.join({ "ls-files", "--stage", "-z" }, support.pathspecs(all_names(paths)))
+  )
+  for entry in listed:gmatch("[^%z]+") do
+    local submodule = entry:match("^160000 [^\t]*\t(.*)$")
+    if submodule then
+      error(("gin: %s is a submodule; discard its changes in there"):format(submodule), 0)
+    end
+  end
+end
+
 ---Refuse what cannot be discarded of `paths`, then ask before it is lost:
 ---git has no way back to it.
 ---@param ctx gin.ActionContext
 ---@param paths gin.StatusPath[]
 ---@param what string
+---@param written string[] the names git writes the files of again
 ---@return boolean
-local function confirm_discard(ctx, paths, what)
+local function confirm_discard(ctx, paths, what, written)
   for _, found in ipairs(paths) do
     if found.conflict then
       error(("gin: %s is in conflict; resolve it instead"):format(found.path), 0)
     elseif found.ignored then
       error(("gin: %s is ignored, and no change"):format(found.path), 0)
     end
+  end
+  refuse_repositories(ctx, paths)
+  if #written > 0 then
+    refuse_in_the_way(ctx, written)
   end
   local name = #paths == 1 and paths[1].path or (#paths .. " files")
   if #paths == 1 and paths[1].untracked then
@@ -187,24 +288,49 @@ local function confirm_discard(ctx, paths, what)
   return ctx.host.confirm(("gin: discard %s of %s?"):format(what, name))
 end
 
+---`names` without those within another of them, which a pathspec takes as
+---well: git refuses to be told of both sides of a move between a file and a
+---directory of its name.
+---@param names string[]
+---@return string[]
+local function outermost(names)
+  local given, kept = {}, {}
+  for _, name in ipairs(names) do
+    given[name] = true
+  end
+  for _, name in ipairs(names) do
+    local parent = name:match("^(.*)/")
+    while parent and not given[parent] do
+      parent = parent:match("^(.*)/")
+    end
+    if not parent then
+      kept[#kept + 1] = name
+    end
+  end
+  return kept
+end
+
 actions.discard = {
   desc = "make the files what the last commit has, once confirmed, deleting new ones",
   changes = true,
   fn = function(ctx)
     local paths = paths_of(ctx)
-    if not confirm_discard(ctx, paths, "every change") then
-      return
-    end
     local tracked, untracked = {}, {}
     for _, found in ipairs(paths) do
       table.insert(found.untracked and untracked or tracked, found)
+    end
+    if #tracked > 0 then
+      refuse_others_within(ctx, all_names(tracked))
+    end
+    if not confirm_discard(ctx, paths, "every change", all_names(tracked)) then
+      return
     end
     local commands = {}
     if #tracked > 0 then
       commands[#commands + 1] = support.join(
         has_head(ctx) and { "restore", "--source=HEAD", "--staged", "--worktree" }
           or { "rm", "--quiet", "-r", "--force" },
-        support.pathspecs(all_names(tracked))
+        support.pathspecs(outermost(all_names(tracked)))
       )
     end
     if #untracked > 0 then
@@ -227,11 +353,11 @@ actions["discard:worktree"] = {
         error(("gin: nothing of %s is staged; discard deletes it"):format(found.path), 0)
       end
     end
-    if confirm_discard(ctx, paths, "what is not staged") then
-      local names = {}
-      for _, found in ipairs(paths) do
-        names[#names + 1] = found.path
-      end
+    local names = {}
+    for _, found in ipairs(paths) do
+      names[#names + 1] = found.path
+    end
+    if confirm_discard(ctx, paths, "what is not staged", names) then
       support.change(ctx, { support.join({ "restore", "--worktree" }, support.pathspecs(names)) })
     end
   end,

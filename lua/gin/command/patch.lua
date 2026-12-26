@@ -13,7 +13,16 @@ function M.open(gin, host, root, path, rev)
   if host.is_link(root .. "/" .. path) then
     error(("gin: %s is a symbolic link, staged as a whole"):format(path), 0)
   end
+  if host.is_dir(root .. "/" .. path) then
+    error(("gin: %s is a directory"):format(path), 0)
+  end
   local view = require("gin.view")
+  if rev then
+    local query = { "rev-parse", "--verify", "--quiet", rev .. "^{commit}" }
+    if gin.git(query, { cwd = root }).code ~= 0 then
+      error(("gin: %s names no commit"):format(rev), 0)
+    end
+  end
   rev = rev or "HEAD"
   local function name(view_name, argv, params)
     return view.name(gin, host, view_name, argv, { cwd = root, params = params })

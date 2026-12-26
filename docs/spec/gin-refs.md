@@ -48,8 +48,10 @@ them.
 
 - deleting a branch that is not merged into its upstream, or into HEAD when it
   has none
-- anything that deletes or replaces a branch on a remote
+- anything that deletes or replaces a branch on a remote, naming the branch git
+  would replace, which `push.default` may choose
 - dropping a stash
-- removing a worktree with files not committed
+- removing a worktree with files not committed, or with commits on no branch or
+  tag; ignored files go unasked, as with `git worktree remove`
 
 Deleting a merged branch or a tag asks nothing, and tells the ID it had.

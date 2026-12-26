@@ -6,6 +6,7 @@ local M = {}
 ---@class gin.IndexEntry
 ---@field mode string
 ---@field oid string
+---@field skipped? boolean whether the worktree has no such file on purpose, as in a sparse checkout
 
 ---@param message string
 ---@return gin.RunResult
@@ -20,7 +21,7 @@ end
 ---@return gin.IndexEntry? entry
 ---@return string? refused
 local function entry_of(stdout, path)
-  local mode, oid, stage = stdout:match("^(%d+) (%x+) (%d)\t")
+  local tag, mode, oid, stage = stdout:match("^(%a) (%d+) (%x+) (%d)\t")
   if not mode then
     return nil, nil
   elseif stage ~= "0" then
@@ -32,19 +33,19 @@ local function entry_of(stdout, path)
         mode == "120000" and "symbolic link" or "submodule"
       )
   end
-  return { mode = mode, oid = oid }, nil
+  return { mode = mode, oid = oid, skipped = tag == "S" or nil }, nil
 end
 
 ---@param path string
 ---@return string[]
 local function ls_files(path)
-  return { "--literal-pathspecs", "ls-files", "--stage", "--", path }
+  return { "--literal-pathspecs", "ls-files", "-t", "--stage", "--", path }
 end
 
 ---Read `path` as the object `spec` holds it, as it would be checked out.
 ---@param gin gin.Api
 ---@param root string
----@param spec string such as "HEAD:path", or ":path" for the index
+---@param spec string such as "HEAD:path", or ":0:path" for the index
 ---@param path string
 ---@param on_exit fun(result: gin.RunResult)
 function M.cat(gin, root, spec, path, on_exit)
@@ -74,7 +75,7 @@ function M.read(gin, root, path, on_exit)
     elseif not entry then
       on_exit({ code = 0, stdout = "", stderr = "" }, {})
     else
-      M.cat(gin, root, ":" .. path, path, function(result)
+      M.cat(gin, root, ":0:" .. path, path, function(result)
         on_exit(result, { entry = entry })
       end)
     end
@@ -121,6 +122,54 @@ local function text_of(host, file, lines, ends)
   return M.text(lines, ends)
 end
 
+---What keeps `git hash-object` from turning the line ends of `text` that
+---`git add` would leave alone: it does not look at the index, where a file
+---that has CRLF already goes on having it unless its attributes say it is
+---text.
+---@param gin gin.Api
+---@param root string
+---@param path string
+---@param text string
+---@param before? gin.IndexEntry
+---@return string[] flags of git
+---@return string[] options of hash-object
+local function keeping_ends(gin, root, path, text, before)
+  local filtered = { "--path=" .. path }
+  if not before or not text:find("\r\n", 1, true) then
+    return {}, filtered
+  end
+  local held = check(gin.git({ "cat-file", "blob", before.oid }, { cwd = root })).stdout
+  if not held:find("\r\n", 1, true) then
+    return {}, filtered
+  end
+  local told = check(gin.git({
+    "check-attr",
+    "-z",
+    "text",
+    "crlf",
+    "eol",
+    "filter",
+    "ident",
+    "working-tree-encoding",
+    "--",
+    path,
+  }, { cwd = root })).stdout
+  local words, attributes = {}, {}
+  for word in told:gmatch("([^%z]+)%z") do
+    words[#words + 1] = word
+  end
+  for i = 1, #words, 3 do
+    attributes[words[i + 1]] = words[i + 2] ~= "unspecified" and words[i + 2] or nil
+  end
+  local text_is = attributes.text or attributes.crlf
+  if text_is ~= "auto" and (text_is or attributes.eol) then
+    return {}, filtered
+  elseif attributes.filter or attributes.ident or attributes["working-tree-encoding"] then
+    return { "-c", "core.autocrlf=false" }, filtered
+  end
+  return {}, { "--no-filters" }
+end
+
 ---Make the index hold `lines` for `path`, unless it holds something else by
 ---now than `data.entry`, as it was read. No line at all, where the worktree
 ---has no such file either, takes the file out of the index.
@@ -137,7 +186,8 @@ function M.write(gin, host, root, path, lines, data)
     error(refused, 0)
   end
   local before = data.entry
-  if (now and now.oid) ~= (before and before.oid) then
+  local same = now and before and now.oid == before.oid and now.mode == before.mode
+  if not same and (now or before) then
     error(
       ("gin: %s was staged otherwise since it was read here; :edit! reads it again"):format(path),
       0
@@ -154,13 +204,19 @@ function M.write(gin, host, root, path, lines, data)
     end
     argv = { "update-index", "--force-remove", "--", path }
   else
-    local hashed = check(gin.git({ "hash-object", "-w", "--stdin", "--path=" .. path }, {
-      cwd = root,
-      stdin = text_of(host, file, lines, data),
-    }))
+    local text = text_of(host, file, lines, data)
+    local hash = {}
+    local flags, options = keeping_ends(gin, root, path, text, before)
+    for _, list in ipairs({ flags, { "hash-object", "-w", "--stdin" }, options }) do
+      for _, word in ipairs(list) do
+        hash[#hash + 1] = word
+      end
+    end
+    local hashed = check(gin.git(hash, { cwd = root, stdin = text }))
     entry = {
       mode = before and before.mode or host.executable(file) and "100755" or "100644",
       oid = hashed.stdout:match("%x+"),
+      skipped = before and before.skipped,
     }
     argv = {
       "update-index",
@@ -168,6 +224,11 @@ function M.write(gin, host, root, path, lines, data)
       "--cacheinfo",
       table.concat({ entry.mode, entry.oid, path }, ","),
     }
+    if entry.skipped then
+      for _, word in ipairs({ "--skip-worktree", "--", path }) do
+        argv[#argv + 1] = word
+      end
+    end
   end
   local result
   gin.command(argv, { cwd = root, wait = true, silent = true }, function(r)

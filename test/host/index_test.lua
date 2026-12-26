@@ -234,4 +234,165 @@ return {
       h.eq(0, vim.fn.eval("&modifiable"))
     end,
   },
+  {
+    "refuses as well when only the mode was staged otherwise",
+    function()
+      local dir = h.repository()
+      h.write(dir .. "/a", ORIGINAL)
+      h.commit(dir, "first")
+      h.ex("GinEdit a")
+      h.view("edit")
+      h.git(dir, "update-index", "--chmod=+x", "a")
+      vim.fn.setline(2, "TWO")
+      h.ex("messages clear")
+      h.ex("w")
+      h.truthy(h.messages():find("staged otherwise", 1, true), h.messages())
+      h.truthy(h.git(dir, "ls-files", "--stage"):find("^100755 "))
+      h.ex("let v:errmsg = ''")
+      h.ex("set nomodified")
+    end,
+  },
+  {
+    "a file left out of a sparse checkout stays left out",
+    function()
+      local dir = h.repository()
+      vim.fn.mkdir(dir .. "/in")
+      vim.fn.mkdir(dir .. "/out")
+      h.write(dir .. "/in/f", { "f" })
+      h.write(dir .. "/out/f", { "f" })
+      h.commit(dir, "first")
+      h.git(dir, "sparse-checkout", "set", "in")
+      h.ex("GinEdit out/f")
+      h.view("edit")
+      vim.fn.setline(1, "F")
+      h.ex("silent w")
+      h.eq("F\n", staged(dir, "out/f"))
+      h.eq("M  out/f\n", h.git(dir, "status", "--short"))
+    end,
+  },
+  {
+    "keeps the line ends git add would keep, however git is set to turn them",
+    function()
+      for _, attributes in ipairs({ "", "* text=auto\n" }) do
+        local dir = h.repository()
+        local host = require("gin.host")
+        host.write_file(dir .. "/a", "a\r\nb\r\nc\r\n")
+        h.commit(dir, "first")
+        h.git(dir, "config", "core.autocrlf", "true")
+        host.write_file(dir .. "/.gitattributes", attributes)
+        h.ex("GinEdit a")
+        h.view("edit")
+        vim.fn.setline(1, "A")
+        h.ex("silent w")
+        h.eq("A\r\nb\r\nc\r\n", staged(dir))
+        h.ex("bwipeout")
+      end
+      local dir = h.repository()
+      h.write(dir .. "/a", { "a", "b" })
+      h.commit(dir, "first")
+      h.git(dir, "config", "core.autocrlf", "true")
+      h.ex("GinEdit a")
+      h.view("edit")
+      vim.fn.setline(1, "A")
+      h.ex("silent w")
+      h.eq("A\nb\n", staged(dir))
+    end,
+  },
+  {
+    "takes a name for a file, not for a stage of the index",
+    function()
+      local dir = h.repository()
+      h.write(dir .. "/1:x", { "one" })
+      h.commit(dir, "first")
+      h.ex("GinEdit 1:x")
+      h.view("edit")
+      h.eq({ "one" }, h.lines())
+    end,
+  },
+  {
+    "finds a file by its name in the current directory, in the index or a commit too",
+    function()
+      local dir = h.repository()
+      vim.fn.mkdir(dir .. "/sub")
+      h.write(dir .. "/sub/gone", { "gone" })
+      h.commit(dir, "first")
+      h.ex("silent! only")
+      vim.fn.delete(dir .. "/sub/gone")
+      h.ex("cd sub")
+      h.ex("GinEdit gone")
+      h.view("edit")
+      h.eq({ "gone" }, h.lines())
+      h.ex("GinEdit HEAD gone")
+      h.view("file")
+      h.eq({ "gone" }, h.lines())
+      h.ex("messages clear")
+      h.ex("GinEdit .")
+      h.truthy(h.messages():find("is a directory", 1, true), h.messages())
+      h.ex("cd " .. vim.fn.fnameescape(dir))
+    end,
+  },
+  {
+    "refuses to compare with a commit git does not know",
+    function()
+      changed()
+      h.ex("messages clear")
+      h.ex("GinPatch nowhere a")
+      h.truthy(h.messages():find("nowhere names no commit", 1, true), h.messages())
+      h.eq(1, vim.fn.winnr("$"))
+    end,
+  },
+  {
+    ":GinEdit refuses a binary file, and leaves it to a filter to take line ends",
+    function()
+      local dir = h.repository()
+      require("gin.host").write_file(dir .. "/bin", "a\0b\n")
+      require("gin.host").write_file(dir .. "/a", "one\r\ntwo\r\n")
+      h.commit(dir, "first")
+      h.write(dir .. "/.gitattributes", { "a filter=upper" })
+      h.git(dir, "config", "filter.upper.clean", "tr a-z A-Z")
+      h.ex("silent! only")
+      h.ex("enew!")
+      h.ex("GinEdit bin")
+      h.eventually(function()
+        return h.lines()[1]:find("binary file", 1, true) ~= nil
+      end, function()
+        return table.concat(h.lines(), "|")
+      end)
+      h.ex("enew!")
+      h.ex("GinEdit a")
+      h.view("edit")
+      vim.fn.setline(1, "three")
+      h.ex("silent w")
+      h.eq("THREE\r\nTWO\r\n", h.git(dir, "cat-file", "-p", ":a"))
+    end,
+  },
+  {
+    ":GinEdit {commit} shows a file that is a directory by now",
+    function()
+      local dir = h.repository()
+      h.write(dir .. "/config", { "old" })
+      h.commit(dir, "file")
+      vim.fn.delete(dir .. "/config")
+      vim.fn.mkdir(dir .. "/config")
+      h.write(dir .. "/config/new", { "new" })
+      h.commit(dir, "directory")
+      h.ex("silent! only")
+      h.ex("enew!")
+      h.ex("GinEdit HEAD^ config")
+      h.view("file")
+      h.eventually_lines({ "old" })
+      for _, command in ipairs({ "GinEdit HEAD config", "GinPatch HEAD^ config" }) do
+        local echo
+        local host = require("gin.host")
+        local before = host.echo
+        ---@diagnostic disable-next-line: duplicate-set-field
+        host.echo = function(message)
+          echo = message
+        end
+        h.ex(command)
+        host.echo = before
+        h.eq("gin: config is a directory", echo)
+      end
+    end,
+  },
 }

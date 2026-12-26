@@ -8,6 +8,8 @@ local function status(prepare, args)
   h.commit(dir, "first")
   prepare(dir)
   h.ex("silent! only")
+  -- A view leads to its own repository.
+  h.ex("enew!")
   h.ex("GinStatus " .. (args or ""))
   h.view("status")
   return dir
@@ -23,6 +25,11 @@ local function eventually_short(dir, expected)
   end, function()
     return "status: " .. short(dir) .. h.messages()
   end)
+end
+
+local function run(name)
+  local lnum = vim.fn.line(".")
+  require("gin.action").run(require("gin"), require("gin.host"), vim.fn.bufnr(), name, lnum, lnum)
 end
 
 ---The box virtual text shows before each line, by line, without padding.
@@ -272,6 +279,198 @@ return {
       status(function() end)
       h.press("main", "x")
       h.eq(false, h.messages():find("no path on this line", 1, true) ~= nil)
+    end,
+  },
+  {
+    "a name with a line break never runs as a command",
+    function()
+      local dir = status(function(root)
+        vim.fn.mkdir(root .. "/x\nlet g:gin_ran = 1 |", "p")
+        h.write(root .. "/x\nlet g:gin_ran = 1 |/new", { "x" })
+        h.git(root, "add", "--all")
+      end)
+      for _, key in ipairs({ "gf", "<CR>", "gS" }) do
+        h.press("new", key)
+        h.eq(0, vim.fn.exists("g:gin_ran"))
+      end
+      h.truthy(h.messages():find("line break in its name", 1, true), h.messages())
+      h.ex("cd " .. vim.fn.fnameescape(dir))
+    end,
+  },
+  {
+    "discarding refuses to delete what is in the way and git does not know",
+    function()
+      local function refuses(prepare, line, name, act, file, content)
+        local dir = status(prepare)
+        local asked = h.answers(true)
+        h.press(line, "0")
+        local ok, err = pcall(run, act)
+        h.eq({}, asked())
+        h.eq(false, ok)
+        h.truthy(tostring(err):find(name .. " is in the way", 1, true), err)
+        h.eq({ content }, require("gin.host").list(vim.fn.readfile(dir .. "/" .. file)))
+      end
+      refuses(function(root)
+        vim.fn.delete(root .. "/a")
+        vim.fn.mkdir(root .. "/a")
+        h.write(root .. "/a/new", { "new" })
+      end, " a$", "a", "discard:worktree", "a/new", "new")
+      refuses(function(root)
+        vim.fn.mkdir(root .. "/dir")
+        h.write(root .. "/dir/f", { "f" })
+        h.commit(root, "dir")
+        vim.fn.delete(root .. "/dir", "rf")
+        h.write(root .. "/dir", { "file" })
+      end, "dir/f$", "dir", "discard", "dir", "file")
+      refuses(function(root)
+        h.git(root, "mv", "a", "moved")
+        h.write(root .. "/a", { "again" })
+      end, "moved$", "a", "discard", "a", "again")
+      refuses(function(root)
+        h.git(root, "rm", "--quiet", "--cached", "a")
+        h.write(root .. "/a", { "edited" })
+      end, "^D  a$", "a", "discard", "a", "edited")
+    end,
+  },
+  {
+    "a repository inside is left to itself, and told as changed",
+    function()
+      local other = h.tempdir()
+      h.git(other, "init", "--quiet")
+      h.write(other .. "/f", { "f" })
+      h.commit(other, "f")
+      local function discards(line, message)
+        local asked = h.answers(true)
+        h.press(line, "0")
+        local ok, err = pcall(run, "discard")
+        h.eq({}, asked())
+        h.eq(false, ok)
+        h.truthy(tostring(err):find(message, 1, true), err)
+      end
+      status(function(root)
+        h.git(root, "clone", "--quiet", other, "sub")
+      end)
+      discards("sub/$", "sub/ is a repository of its own")
+      local dir = status(function(root)
+        h.git(root, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", other, "sub")
+        h.commit(root, "sub")
+        h.write(root .. "/sub/f", { "edited" })
+      end)
+      h.eq(" m sub\n", short(dir))
+      discards("sub$", "sub is a submodule")
+      h.eq({ "edited" }, require("gin.host").list(vim.fn.readfile(dir .. "/sub/f")))
+    end,
+  },
+  {
+    "the panel reads the changes whatever colors git is set to print",
+    function()
+      status(function(root)
+        h.git(root, "config", "color.diff", "always")
+        h.write(root .. "/a", { "one" })
+      end)
+      local host = require("gin.host")
+      local told
+      require("gin.view.file_detail").of_status.fetch(
+        require("gin"),
+        assert(require("gin.view").meta(host, vim.fn.bufnr())),
+        2,
+        "a",
+        function(details)
+          told = details
+        end
+      )
+      h.eventually(function()
+        return told ~= nil
+      end)
+      h.truthy(#told.unstaged.hunks > 0)
+      h.eq(false, h.git(vim.fn.getcwd(), "diff"):find("\27", 1, true) ~= nil)
+    end,
+  },
+  {
+    "a move between a file and a directory of its name is discarded",
+    function()
+      for _, move in ipairs({ { "a", "a/bar" }, { "dir/f", "dir" } }) do
+        local dir = status(function(root)
+          vim.fn.mkdir(root .. "/dir")
+          h.write(root .. "/dir/f", { "f", "is", "a", "file" })
+          h.commit(root, "dir")
+          h.git(root, "mv", move[1], "temporary")
+          if move[1] == "dir/f" then
+            vim.fn.delete(root .. "/dir", "d")
+          end
+          if move[2] == "a/bar" then
+            vim.fn.mkdir(root .. "/a")
+          end
+          h.git(root, "mv", "temporary", move[2])
+        end)
+        h.eq(("R  %s -> %s\n"):format(move[1], move[2]), short(dir))
+        local asked = h.answers(true)
+        h.press("^R", "0")
+        run("discard")
+        h.eq(1, #asked())
+        eventually_short(dir, "")
+        h.eq("", h.git(dir, "diff", "HEAD"))
+      end
+    end,
+  },
+  {
+    "discarding a file refuses while its directory holds other changes",
+    function()
+      local dir = status(function(root)
+        h.git(root, "mv", "a", "moved")
+        vim.fn.mkdir(root .. "/a")
+        h.git(root, "mv", "moved", "a/bar")
+        h.write(root .. "/a/other", { "other" })
+        h.git(root, "add", "a/other")
+      end)
+      local before = short(dir)
+      local asked = h.answers(true)
+      h.press("^R", "0")
+      local ok, err = pcall(run, "discard")
+      h.eq({}, asked())
+      h.truthy(
+        not ok and tostring(err):find("a/other would be discarded too", 1, true),
+        tostring(err)
+      )
+      h.eq(before, short(dir))
+    end,
+  },
+  {
+    "discarding a file refuses while the last commit has others in its place",
+    function()
+      local dir = status(function(root)
+        vim.fn.mkdir(root .. "/dir")
+        h.write(root .. "/dir/f", { "f", "is", "a", "file" })
+        h.write(root .. "/dir/g", { "g" })
+        h.commit(root, "dir")
+        h.git(root, "rm", "--quiet", "dir/g")
+        h.git(root, "mv", "dir/f", "temporary")
+        vim.fn.delete(root .. "/dir", "d")
+        h.git(root, "mv", "temporary", "dir")
+      end)
+      local before = short(dir)
+      local asked = h.answers(true)
+      h.press("^R", "0")
+      local ok, err = pcall(run, "discard")
+      h.eq({}, asked())
+      h.truthy(not ok and tostring(err):find("dir/g", 1, true), tostring(err))
+      h.eq(before, short(dir))
+    end,
+  },
+  {
+    "a file is discarded alone, whatever its name means to git",
+    function()
+      local dir = status(function(root)
+        h.write(root .. "/:a", { "colon" })
+        h.commit(root, "colon")
+        h.write(root .. "/:a", { "changed" })
+        h.write(root .. "/a", { "changed" })
+      end)
+      local asked = h.answers(true)
+      h.press(":a$", "0")
+      run("discard")
+      asked()
+      eventually_short(dir, " M a\n")
     end,
   },
 }

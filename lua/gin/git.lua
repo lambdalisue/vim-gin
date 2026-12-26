@@ -14,6 +14,10 @@ local UNATTENDED = {
   GIT_TERMINAL_PROMPT = "0",
 }
 
+-- The settings of single commands come before color.ui.
+local COLORLESS =
+  { "-c", "color.diff=false", "-c", "color.status=false", "-c", "color.branch=false" }
+
 ---@class gin.GitOptions
 ---@field cwd? string a directory in the worktree to run in; by default the current buffer's or directory's
 ---@field env? table<string, string> added to the environment git inherits
@@ -88,7 +92,7 @@ end
 ---@param on_exit fun(result: gin.RunResult)
 function M.start(host, flags, argv, opts, on_exit)
   local cmd = { "git", "--no-pager", "-c", "color.ui=" .. (opts.color and "always" or "false") }
-  for _, list in ipairs({ flags, argv }) do
+  for _, list in ipairs({ opts.color and {} or COLORLESS, flags, argv }) do
     for _, a in ipairs(list) do
       cmd[#cmd + 1] = a
     end

@@ -204,7 +204,8 @@ local function push_remote(ctx, name)
       "refs/heads/" .. name,
     })
     :match("^(%S*) (%S*)$")
-  if remote ~= "" then
+  -- A branch that follows a local one has the repository itself for remote.
+  if remote ~= "" and remote ~= "." then
     return remote, upstream ~= ""
   end
   local names = {}
@@ -215,6 +216,30 @@ local function push_remote(ctx, name)
     error("gin: no remote to push to", 0)
   end
   return names[2] and ctx.host.input("Push to: ", names) or names[1], upstream ~= ""
+end
+
+---The ref of `remote` a push of the branch `name` updates, as git is set to
+---choose it. Told to git in full, for the question asked and the push made to
+---be about the same one.
+---@param ctx gin.ActionContext
+---@param name string
+---@param remote string
+---@return string
+local function push_destination(ctx, name, remote)
+  local told = support.ask(ctx, {
+    "for-each-ref",
+    "--format=%(push:remotename) %(push:remoteref) %(upstream:remotename) %(upstream:remoteref)",
+    "refs/heads/" .. name,
+  })
+  local to, set, from, followed = told:match("^(%S*) (%S*) (%S*) (%S*)$")
+  if to == remote and set ~= "" then
+    return set
+  end
+  local default = support.query(ctx, { "config", "push.default" }).stdout
+  if (default == "upstream\n" or default == "tracking\n") and from == remote then
+    return followed
+  end
+  return "refs/heads/" .. name
 end
 
 for name, def in pairs({
@@ -233,8 +258,14 @@ for name, def in pairs({
       if not remote then
         return
       end
-      local question = "gin: replace %s on %s, for everyone?"
-      if def[2] and not ctx.host.confirm(question:format(branch, remote)) then
+      local ref = push_destination(ctx, branch, remote)
+      local replaced = ref:gsub("^refs/heads/", "")
+      local question = ("gin: replace %s on %s%s, for everyone?"):format(
+        replaced,
+        remote,
+        replaced ~= branch and " with " .. branch or ""
+      )
+      if def[2] and not ctx.host.confirm(question) then
         return
       end
       ctx.gin.command(
@@ -242,7 +273,7 @@ for name, def in pairs({
           { "push" },
           { def[2] },
           followed and {} or { "--set-upstream" },
-          { remote, branch }
+          { remote, ("refs/heads/%s:%s"):format(branch, ref) }
         ),
         { cwd = ctx.meta.parsed.root }
       )

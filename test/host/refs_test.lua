@@ -332,4 +332,81 @@ return {
       end
     end,
   },
+  {
+    "a branch named like a directory is taken for the branch",
+    function()
+      local dir = repository()
+      vim.fn.mkdir(dir .. "/docs")
+      h.write(dir .. "/docs/f", { "f" })
+      h.git(dir, "branch", "docs")
+      open("GinBranch", "branch")
+      h.press("docs", "<CR>")
+      h.view("log")
+      h.truthy(vim.fn.search("two", "cw") > 0, "no commit in the log")
+      open("GinBranch", "branch")
+      h.press("docs", "<S-CR>")
+      h.view("show")
+      h.truthy(vim.fn.search("^+two", "cw") > 0, "no commit shown")
+    end,
+  },
+  {
+    "forcing a push asks about the branch it replaces",
+    function()
+      local dir = repository()
+      local remote = publish(dir)
+      local main = h.git(remote, "rev-parse", "main")
+      h.git(dir, "branch", "--quiet", "mine", "topic")
+      h.git(dir, "branch", "--quiet", "--set-upstream-to=origin/main", "mine")
+      h.git(dir, "tag", "mine", "main")
+      open("GinBranch", "branch")
+      h.git(dir, "config", "push.default", "upstream")
+      h.press("mine", "0")
+      local asked = h.answers(false)
+      act("push:force")
+      h.eq({ "gin: replace main on origin with mine, for everyone?" }, asked())
+      h.eq(main, h.git(remote, "rev-parse", "main"))
+      h.git(dir, "config", "push.default", "simple")
+      asked = h.answers(true)
+      act("push:force")
+      h.eq({ "gin: replace mine on origin, for everyone?" }, asked())
+      eventually_git(remote, h.git(dir, "rev-parse", "topic"), "rev-parse", "--verify", "mine")
+      h.eq(main, h.git(remote, "rev-parse", "main"))
+    end,
+  },
+  {
+    "a branch that follows a local one is pushed to the remote",
+    function()
+      local dir = repository()
+      local remote = publish(dir)
+      h.git(dir, "branch", "--quiet", "--track", "mine", "main")
+      open("GinBranch", "branch")
+      h.press("mine", "0")
+      act("push")
+      eventually_refs(remote, { "heads/main", "heads/mine", "heads/topic" })
+    end,
+  },
+  {
+    "removing a worktree asks about untracked files git is set to hide, and about commits",
+    function()
+      local dir = repository()
+      h.git(dir, "worktree", "add", "--quiet", "--detach", dir .. "/.worktrees/x")
+      h.git(dir, "config", "status.showUntrackedFiles", "no")
+      h.write(dir .. "/.worktrees/x/notes", { "notes" })
+      open("GinWorktree", "worktree")
+      local asked = h.answers(false)
+      h.press("worktrees/x", "dd")
+      h.eq(1, #asked())
+      h.commit(dir .. "/.worktrees/x", "notes")
+      open("GinWorktree!", "worktree")
+      h.eventually(function()
+        return vim.fn.search(h.git(dir .. "/.worktrees/x", "rev-parse", "HEAD"):sub(1, 7), "cw") > 0
+      end)
+      asked = h.answers(false)
+      h.press("worktrees/x", "dd")
+      h.eq({
+        "gin: remove " .. dir .. "/.worktrees/x, losing the commits no branch or tag has there?",
+      }, asked())
+      h.eq(1, vim.fn.isdirectory(dir .. "/.worktrees/x"))
+    end,
+  },
 }

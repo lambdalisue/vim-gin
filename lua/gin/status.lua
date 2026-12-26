@@ -23,7 +23,7 @@ local CONFLICTS = { UU = true, AA = true, DD = true, AU = true, UA = true, DU = 
 function M.parse(lines)
   local found = {}
   for lnum, line in ipairs(lines) do
-    local x, y, rest = line:match("^([ MTADRCU?!])([ MTADRCU?!]) (.+)$")
+    local x, y, rest = line:match("^([ MTADRCU?!])([ MTADRCU?!m]) (.+)$")
     if x then
       local path, after = quoted.take(rest)
       local old

@@ -115,4 +115,20 @@ return {
       h.truthy(vim.fn.search("^+THREE", "cw") > 0)
     end,
   },
+  {
+    "leads to the file whatever prefixes git is set to print",
+    function()
+      local dir = h.repository()
+      h.write(dir .. "/f", { "one" })
+      h.commit(dir, "first")
+      h.git(dir, "config", "diff.srcPrefix", "old/")
+      h.git(dir, "config", "diff.dstPrefix", "new/")
+      h.write(dir .. "/f", { "two" })
+      h.ex("silent! only")
+      h.ex("GinDiff")
+      h.view("diff")
+      h.press("^+two", "<CR>")
+      h.eq(dir .. "/f", vim.fn.resolve(vim.fn.expand("%:p")))
+    end,
+  },
 }

@@ -29,6 +29,10 @@ local READABLE = {
   "diff.mnemonicPrefix=false",
   "-c",
   "diff.relative=false",
+  "-c",
+  "diff.srcPrefix=a/",
+  "-c",
+  "diff.dstPrefix=b/",
 }
 
 ---The git words of a `command` that prints diffs, as gin.diff reads them.

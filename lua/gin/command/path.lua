@@ -4,27 +4,58 @@ local worktree = require("gin.worktree")
 
 local M = {}
 
----`path`, typed relative to the root or to the current directory or in full,
----relative to the root.
+---@param host gin.Host
+---@param path string
+---@return boolean
+local function exists(host, path)
+  return host.is_file(path) or host.is_dir(path)
+end
+
+---The absolute `path` relative to `root`, "" for the root itself; nil when
+---it is not in there.
 ---@param host gin.Host
 ---@param root string
 ---@param path string
----@return string
-local function within(host, root, path)
-  if path:sub(1, 1) ~= "/" then
-    if host.is_file(root .. "/" .. path) then
-      return path
-    end
-    local here = worktree.absolute(path, host.cwd(), host.realpath)
-    if not host.is_file(here) then
-      return path
-    end
-    path = here
-  end
+---@return string?
+local function relative(host, root, path)
   for _, candidate in ipairs({ path, host.realpath(path) }) do
-    if candidate:sub(1, #root + 1) == root .. "/" then
+    if candidate == root then
+      return ""
+    elseif candidate:sub(1, #root + 1) == root .. "/" then
       return candidate:sub(#root + 2)
     end
+  end
+  return nil
+end
+
+---`path`, typed relative to the root or to the current directory or in full,
+---relative to the root. Of those the worktree has neither, the one `rev`, or
+---the index, has.
+---@param gin gin.Api
+---@param host gin.Host
+---@param root string
+---@param path string
+---@param rev? string
+---@return string
+local function within(gin, host, root, path, rev)
+  local here = worktree.absolute(path, host.cwd(), host.realpath)
+  local dotted = path:find("^%.%.?$") or path:find("^%.%.?/")
+  if path:sub(1, 1) ~= "/" and not dotted then
+    local typed = path:gsub("/+$", "")
+    if exists(host, root .. "/" .. typed) then
+      return typed
+    elseif not exists(host, here) then
+      local function known(name)
+        local spec = (rev or ":0") .. ":" .. name
+        return gin.git({ "cat-file", "-e", spec }, { cwd = root }).code == 0
+      end
+      local near = relative(host, root, here)
+      return near and near ~= typed and not known(typed) and known(near) and near or typed
+    end
+  end
+  local found = relative(host, root, here)
+  if found then
+    return found
   end
   error(("gin: %s is not in the worktree at %s"):format(path, root), 0)
 end
@@ -63,7 +94,7 @@ function M.arguments(gin, host, words, dir)
       path = word
     end
   end
-  return root, path and within(host, root, path), rev
+  return root, path and within(gin, host, root, path, rev), rev
 end
 
 ---The same, with the file of the current buffer when none is named, and
@@ -78,6 +109,16 @@ end
 function M.file(gin, host, words, options)
   local dir = options and options.worktree
   local root, path, rev = M.arguments(gin, host, words, type(dir) == "string" and dir or nil)
+  local directory = path == ""
+  if path and not directory and rev then
+    local kind = gin.git({ "cat-file", "-t", rev .. ":" .. path }, { cwd = root }).stdout
+    directory = kind == "tree\n"
+  elseif path and not directory then
+    directory = host.is_dir(root .. "/" .. path)
+  end
+  if directory then
+    error(("gin: %s is a directory"):format(path == "" and root or path), 0)
+  end
   return root, path or require("gin.expand").path(host), rev
 end
 

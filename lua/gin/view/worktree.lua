@@ -5,6 +5,7 @@ local quoted = require("gin.quoted")
 local refs = require("gin.refs")
 local support = require("gin.view.support")
 local worktree = require("gin.worktree")
+local worktree_detail = require("gin.view.worktree_detail")
 
 local actions = {}
 
@@ -98,7 +99,7 @@ actions.add = {
 }
 
 actions.remove = {
-  desc = "remove the worktrees, once confirmed when files would be lost",
+  desc = "remove the worktrees, once confirmed when files or commits would be lost",
   changes = true,
   fn = function(ctx)
     action.entry(ctx)
@@ -107,13 +108,24 @@ actions.remove = {
       local found = ctx.meta.data.worktrees[entry[2]]
       local argv = { "worktree", "remove", found.path }
       if not found.prunable then
-        local status = ctx.gin.git({ "status", "--porcelain" }, { cwd = found.path })
-        if status.stdout ~= "" then
-          local question = "gin: remove %s, losing what is not committed there?"
-          if not ctx.host.confirm(question:format(found.path)) then
-            return
-          end
+        local lost = {}
+        if ctx.gin.git(worktree_detail.UNCOMMITTED, { cwd = found.path }).stdout ~= "" then
+          lost[1] = "what is not committed there"
           table.insert(argv, 3, "--force")
+        end
+        -- The reflog of its HEAD, the only way back to them, goes with it.
+        if not found.branch and found.id then
+          local holding = { "for-each-ref", "--count=1", "--contains", found.id }
+          if support.ask(ctx, holding) == "" then
+            lost[#lost + 1] = "the commits no branch or tag has there"
+          end
+        end
+        local question = "gin: remove %s, losing %s?"
+        if
+          lost[1]
+          and not ctx.host.confirm(question:format(found.path, table.concat(lost, " and ")))
+        then
+          return
         end
       end
       commands[i] = argv
@@ -201,7 +213,7 @@ return {
   end,
   commits = true,
   entries_span_lines = true,
-  detail = require("gin.view.worktree_detail").detail,
+  detail = worktree_detail.detail,
   actions = actions,
   primary = "tcd",
   secondary = "log",

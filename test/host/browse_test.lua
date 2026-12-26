@@ -111,4 +111,20 @@ return {
       h.ex("unlet g:gin_browse_aliases")
     end,
   },
+  {
+    "a directory is found from the current one",
+    function()
+      local dir = repository()
+      vim.fn.mkdir(dir .. "/sub/inner")
+      h.write(dir .. "/sub/inner/f", { "f" })
+      h.commit(dir, "inner")
+      h.git(dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+      h.ex("cd sub")
+      h.eq(BASE .. "tree/main/sub/inner", told("inner"))
+      h.eq(BASE .. "tree/main/sub/inner", told("inner/"))
+      h.eq(BASE .. "tree/main/sub", told("."))
+      h.eq(BASE .. "tree/main", told(".."))
+      h.ex("cd " .. vim.fn.fnameescape(dir))
+    end,
+  },
 }

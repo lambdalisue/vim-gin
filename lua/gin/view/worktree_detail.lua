@@ -12,6 +12,9 @@ local LABELS = {
   state = { glyph = "alert", word = "State" },
 }
 
+-- Lists what is not committed, whatever git is set to leave out of a status.
+M.UNCOMMITTED = { "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none" }
+
 ---@type gin.ViewDetail
 M.detail = {
   key = function(meta, lnum)
@@ -39,7 +42,7 @@ M.detail = {
       finish()
       return
     end
-    gin.git({ "status", "--porcelain" }, { cwd = found.path }, function(result)
+    gin.git(M.UNCOMMITTED, { cwd = found.path }, function(result)
       if result.code == 0 then
         details.changes = select(2, result.stdout:gsub("\n", ""))
       end

@@ -7,6 +7,18 @@ local M = {}
 
 M.ex = vim.cmd or vim.command
 
+---`name` as an argument of an Ex command. A line break ends the command
+---however it is escaped, and what follows would run as another one.
+---@param name string
+---@return string
+function M.fnameescape(name)
+  if name:find("\n", 1, true) then
+    local told = name:gsub("\n", "\\n")
+    error(("gin: %s has a line break in its name, which Ex commands do not take"):format(told), 0)
+  end
+  return vim.fn.fnameescape(name)
+end
+
 function M.cwd()
   return vim.fn.getcwd()
 end
@@ -33,7 +45,7 @@ function M.open(name, opts)
   if (opts.opener or "edit") == "edit" and (opts.mods or "") == "" and vim.fn.bufname() == name then
     return vim.fn.bufnr()
   end
-  local command = (opts.opener or "edit") .. " " .. vim.fn.fnameescape(name)
+  local command = (opts.opener or "edit") .. " " .. M.fnameescape(name)
   if opts.mods and opts.mods ~= "" then
     command = opts.mods .. " " .. command
   end
@@ -370,12 +382,17 @@ local PANE_LINE = "%!gin#statusline#pane()"
 ---@param to_dict fun(value: table): any
 ---@return { left: integer, middle: integer, right: integer }
 function M.open_panes(left, middle, right, mappings, to_dict)
-  M.ex("silent tabnew " .. vim.fn.fnameescape(middle.path))
+  local names = {
+    left = M.fnameescape(left.path),
+    middle = M.fnameescape(middle.path),
+    right = M.fnameescape(right.path),
+  }
+  M.ex("silent tabnew " .. names.middle)
   local wins = { middle = vim.fn.win_getid() }
-  M.ex("silent leftabove vsplit " .. vim.fn.fnameescape(left.path))
+  M.ex("silent leftabove vsplit " .. names.left)
   wins.left = vim.fn.win_getid()
   vim.fn.win_gotoid(wins.middle)
-  M.ex("silent rightbelow vsplit " .. vim.fn.fnameescape(right.path))
+  M.ex("silent rightbelow vsplit " .. names.right)
   wins.right = vim.fn.win_getid()
   -- The statusline is the user's where they keep it in views; the winbar,
   -- where there is one, then names the pane instead.
@@ -486,7 +503,7 @@ function M.leave(bufnr, previous, list)
     local back = vim.fn.win_getid()
     for _, winid in ipairs(list(vim.fn.win_findbuf(bufnr))) do
       vim.fn.win_gotoid(winid)
-      M.ex("silent edit " .. vim.fn.fnameescape(previous))
+      M.ex("silent edit " .. M.fnameescape(previous))
     end
     vim.fn.win_gotoid(back)
   end
@@ -529,7 +546,7 @@ function M.confirm(prompt)
 end
 
 function M.cd(scope, path)
-  M.ex(scope .. " " .. vim.fn.fnameescape(path))
+  M.ex(scope .. " " .. M.fnameescape(path))
 end
 
 function M.yank(text, register)
@@ -1028,7 +1045,7 @@ function M.detect_filetype(bufnr, path, list)
   if not winid or vim.fn.exists("#filetypedetect") == 0 then
     return nil
   end
-  vim.fn.win_execute(winid, "doautocmd filetypedetect BufRead " .. vim.fn.fnameescape(path))
+  vim.fn.win_execute(winid, "doautocmd filetypedetect BufRead " .. M.fnameescape(path))
   local filetype = vim.fn.getbufvar(bufnr, "&filetype")
   return filetype ~= "" and filetype or nil
 end
