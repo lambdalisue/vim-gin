@@ -4,7 +4,7 @@ local git = require("gin.git")
 
 local M = {}
 
-local OPTIONS = { wait = "flag" }
+local OPTIONS = { wait = "flag", worktree = "value" }
 
 local POST_DELAY = 100
 
@@ -96,7 +96,8 @@ end
 function M.command(host, line)
   local opts, rest = args.parse(args.split(line, require("gin.expand").expander(host)))
   args.validate(opts, OPTIONS)
-  M.run(host, rest, { wait = opts.wait ~= nil })
+  local dir = opts.worktree
+  M.run(host, rest, { wait = opts.wait ~= nil, cwd = type(dir) == "string" and dir or nil })
 end
 
 ---An Ex command whose arguments go to git after its own ++ options.

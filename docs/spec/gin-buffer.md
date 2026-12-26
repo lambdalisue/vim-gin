@@ -43,6 +43,9 @@ Completion offers the `++` options of `:GinBuffer`.
 `++filetype={filetype}`
 : Set the buffer's filetype.
 
+`++worktree={dir}`
+: Show the worktree that holds `{dir}`.
+
 `++processor={command}`
 : Show what `{command}` prints when it is given git's output, such as
   `++processor=delta`. The command is split into arguments the way `:Gin`

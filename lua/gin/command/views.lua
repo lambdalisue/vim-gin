@@ -20,7 +20,11 @@ local M = {}
 
 ---The options of a view that reads what git prints: a processor would leave
 ---the view nothing to act on.
-local OPTIONS = { opener = "value", monochrome = "flag", filetype = "value" }
+local OPTIONS = { opener = "value", monochrome = "flag", filetype = "value", worktree = "value" }
+
+-- Those of the commands that open files to edit.
+local EDIT = { opener = "value", worktree = "value" }
+local PANES = { worktree = "value" }
 
 -- The options of git blame that take the word after them as their value.
 local VALUED = { ["-L"] = true, ["-S"] = true, ["--contents"] = true, ["--date"] = true }
@@ -80,7 +84,7 @@ M.COMMANDS = {
       local options, rest = args.parse(words)
       args.validate(options, OPTIONS)
       local flags, files = blame_arguments(rest)
-      local root, path, rev = place.file(gin, host, files)
+      local root, path, rev = place.file(gin, host, files, options)
       local argv = { rev }
       for _, word in ipairs(flags) do
         argv[#argv + 1] = word
@@ -108,11 +112,11 @@ M.COMMANDS = {
   GinEdit = {
     name = "GinEdit",
     shortest = 4,
-    options = { opener = "value" },
+    options = EDIT,
     run = function(gin, host, words, opts)
       local options, rest = args.parse(words)
-      args.validate(options, { opener = "value" })
-      local root, path, rev = place.file(gin, host, rest)
+      args.validate(options, EDIT)
+      local root, path, rev = place.file(gin, host, rest, options)
       local opener = options.opener
       view.open(gin, host, rev and "file" or "edit", rev and { rev, path } or { path }, {
         cwd = root,
@@ -125,22 +129,22 @@ M.COMMANDS = {
   GinChaperon = {
     name = "GinChaperon",
     shortest = 5,
-    options = {},
+    options = PANES,
     run = function(gin, host, words)
       local options, rest = args.parse(words)
-      args.validate(options, {})
-      local root, path = place.file(gin, host, rest)
+      args.validate(options, PANES)
+      local root, path = place.file(gin, host, rest, options)
       require("gin.command.chaperon").open(gin, host, root, path)
     end,
   },
   GinPatch = {
     name = "GinPatch",
     shortest = 4,
-    options = {},
+    options = PANES,
     run = function(gin, host, words)
       local options, rest = args.parse(words)
-      args.validate(options, {})
-      local root, path, rev = place.file(gin, host, rest)
+      args.validate(options, PANES)
+      local root, path, rev = place.file(gin, host, rest, options)
       require("gin.command.patch").open(gin, host, root, path, rev)
     end,
   },

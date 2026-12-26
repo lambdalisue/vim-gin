@@ -35,6 +35,9 @@ argument after the first git argument is passed to git like any other.
   git that asks for an editor cannot finish before the user has answered, so
   `:Gin` returns once the first file to edit is open.
 
+`++worktree={dir}`
+: Run git in the worktree that holds `{dir}`.
+
 `:Gin` completes these options, and no arguments of git.
 
 ## Where it runs

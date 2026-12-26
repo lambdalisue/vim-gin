@@ -67,7 +67,7 @@ return {
   {
     "completes its own ++ options",
     function()
-      h.eq({ "++wait" }, host.list(vim.fn.getcompletion("Gin ++w", "cmdline")))
+      h.eq({ "++wait", "++worktree=" }, host.list(vim.fn.getcompletion("Gin ++w", "cmdline")))
       h.eq({}, host.list(vim.fn.getcompletion("Gin comm", "cmdline")))
     end,
   },

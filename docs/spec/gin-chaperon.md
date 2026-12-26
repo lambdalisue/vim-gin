@@ -1,6 +1,6 @@
 # :GinChaperon
 
-`:GinChaperon [{path}]` opens a file in conflict in three panes in a tab page
+`:GinChaperon [++worktree={dir}] [{path}]` opens a file in conflict in three panes in a tab page
 of their own: what the branch being merged into has, OURS, the file itself, and
 what the commit being applied has, THEIRS. Beside the names stands what the
 markers call each side: in a rebase, OURS is what is rebased onto. `gS` on a

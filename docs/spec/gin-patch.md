@@ -1,6 +1,6 @@
 # :GinPatch
 
-`:GinPatch [{commit}] [{path}]` opens a file in three panes in a tab page of
+`:GinPatch [++worktree={dir}] [{commit}] [{path}]` opens a file in three panes in a tab page of
 their own: as it is in `{commit}`, the last one by default, as it is staged,
 and the file itself. The arguments are read as `:GinEdit` reads them.
 

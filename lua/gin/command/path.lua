@@ -66,15 +66,18 @@ function M.arguments(gin, host, words, dir)
   return root, path and within(host, root, path), rev
 end
 
----The same, with the file of the current buffer when none is named.
+---The same, with the file of the current buffer when none is named, and
+---with the worktree the ++ options of the command name.
 ---@param gin gin.Api
 ---@param host gin.Host
 ---@param words string[]
+---@param options? table<string, string|true>
 ---@return string root
 ---@return string path
 ---@return string? rev
-function M.file(gin, host, words)
-  local root, path, rev = M.arguments(gin, host, words)
+function M.file(gin, host, words, options)
+  local dir = options and options.worktree
+  local root, path, rev = M.arguments(gin, host, words, type(dir) == "string" and dir or nil)
   return root, path or require("gin.expand").path(host), rev
 end
 

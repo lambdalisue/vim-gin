@@ -743,7 +743,13 @@ function M.refresh(gin, host, bufnr)
   end
 end
 
-M.OPTIONS = { opener = "value", monochrome = "flag", filetype = "value", processor = "value" }
+M.OPTIONS = {
+  opener = "value",
+  monochrome = "flag",
+  filetype = "value",
+  processor = "value",
+  worktree = "value",
+}
 
 ---Open `view` for the arguments of its Ex command as typed.
 ---@param gin gin.Api
@@ -758,11 +764,13 @@ function M.command(gin, host, view, words, opts)
   local opener = options.opener
   local filetype = options.filetype
   local processor = options.processor
+  local dir = options.worktree
   return M.open(gin, host, view, rest, {
     opener = type(opener) == "string" and opener or nil,
     filetype = type(filetype) == "string" and filetype or nil,
     processor = type(processor) == "string" and processor or nil,
     monochrome = options.monochrome ~= nil,
+    cwd = type(dir) == "string" and dir or nil,
     mods = opts.mods,
     reload = opts.bang,
   })

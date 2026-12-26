@@ -1,6 +1,6 @@
 # :GinEdit
 
-`:GinEdit[!] [++opener={opener}] [{commit}] [{path}]` opens a file as git has
+`:GinEdit[!] [++option...] [{commit}] [{path}]` opens a file as git has
 it: as it is staged, or as it is in `{commit}`. Without `{path}` it is the file
 of the current buffer. A word alone names a file when there is one of that
 name, and a commit otherwise.
