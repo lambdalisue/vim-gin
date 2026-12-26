@@ -16,6 +16,17 @@ function M.entries(meta)
   return starts
 end
 
+---The first line of each file of a diff, as gin.view.support read it.
+---@param meta gin.ViewMeta
+---@return integer[]
+function M.files(meta)
+  local starts = {}
+  for _, file in ipairs(meta.data.diff and meta.data.diff.files or {}) do
+    starts[#starts + 1] = file.first
+  end
+  return starts
+end
+
 ---The first line of each run of lines one commit wrote. Every line is an
 ---entry of its own, so the commits are compared rather than the entries.
 ---@param meta gin.ViewMeta

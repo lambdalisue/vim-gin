@@ -1,5 +1,6 @@
 -- :GinBuffer and gin.buffer(): the raw view of whatever git prints.
 
+local args = require("gin.args")
 local view = require("gin.view")
 
 local M = {}
@@ -25,7 +26,8 @@ end
 ---@param line string
 ---@param opts { bang?: boolean, mods?: string }
 function M.command(gin, host, line, opts)
-  view.command(gin, host, "buffer", line, opts)
+  local words = args.split(line, require("gin.expand").expander(host))
+  view.command(gin, host, "buffer", words, opts)
 end
 
 return M

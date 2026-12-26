@@ -16,7 +16,12 @@ M.SCHEME = "gin"
 -- arbitrary module.
 local VIEWS = {
   buffer = true,
+  diff = true,
+  edit = true,
   editor = true,
+  file = true,
+  patch = true,
+  status = true,
 }
 
 ---How a view reads git and makes sense of what it prints.
@@ -25,7 +30,12 @@ local VIEWS = {
 ---@field filetype string
 ---@field flags? string[] flags placed after `command`, such as "--color-words"
 ---@field commits? boolean its entries stand for commits, each naming the commit first, by its full ID
----@field decorate? fun(meta: gin.ViewMeta) tell what the lines read stand for, in `entries`, and compute view-specific data from them
+---@field prepare? fun(argv: string[]): string[] the git arguments the user's arguments stand for, by default themselves
+---@field fetch? fun(gin: gin.Api, parsed: gin.Bufname, opts: gin.GitOptions, on_exit: fun(result: gin.RunResult, data?: table)) find out the text by itself, in place of running `command`, with what the view needs to know of it, as the `data` of the read
+---@field content? boolean the text is the content of a file, shown as it is, whose line ends are kept in the `data` of the read: `crlf` when every line ends with a carriage return, taken off, and `no_eol` when the last ends with no newline
+---@field live? boolean it shows the files of the worktree, which change without a trace in the repository, and so is read again whenever it is come back to
+---@field tally? fun(meta: gin.ViewMeta, glyphs: gin.Glyphs): string? what the lines read come to, for the statusline
+---@field decorate? fun(meta: gin.ViewMeta, host: gin.Host) tell what the lines read stand for, in `entries`, and compute view-specific data from them
 ---@field actions? table<string, gin.Action> what can be done on its lines, beyond the actions every view has
 ---@field primary? string the action of <CR>: what a line of the view is most likely there for
 ---@field secondary? string the action of <S-CR> and <C-CR>: what a line is there for next most often
@@ -183,7 +193,7 @@ end
 
 ---Open the buffer of `view` showing `argv`. Reading it is left to the editor
 ---(BufReadCmd), which calls `read`; an open buffer is read again only with
----`opts.reload`.
+---`opts.reload`, or when what it shows changes without a trace.
 ---@param gin gin.Api
 ---@param host gin.Host
 ---@param view string
@@ -194,7 +204,8 @@ function M.open(gin, host, view, argv, opts)
   local name = M.name(gin, host, view, argv, opts)
   local was_loaded = loaded(host, name) ~= nil
   local bufnr = host.open(name, { opener = opts.opener, mods = opts.mods })
-  local reading = opts.reload or not was_loaded
+  local again = was_loaded and (opts.reload or M.get(view).live)
+  local reading = again or not was_loaded
   if opts.line then
     if reading then
       state(host, bufnr).line = opts.line
@@ -206,7 +217,7 @@ function M.open(gin, host, view, argv, opts)
       end
     end
   end
-  if opts.reload and was_loaded then
+  if again then
     M.read(gin, host, bufnr, name)
   end
   return bufnr
@@ -232,12 +243,33 @@ end
 ---@return string[]
 local function command_line(view, user_argv)
   local argv = {}
+  user_argv = view.prepare and view.prepare(user_argv) or user_argv
   for _, list in ipairs({ view.command or {}, view.flags or {}, user_argv }) do
     for _, word in ipairs(list) do
       argv[#argv + 1] = word
     end
   end
   return argv
+end
+
+---Take the line ends of a file off its `lines`, telling them in `data`.
+---@param lines string[]
+---@param text string
+---@param data table
+local function take_line_ends(lines, text, data)
+  data.no_eol = text ~= "" and text:sub(-1) ~= "\n" or nil
+  if #lines == 0 then
+    return
+  end
+  for i, line in ipairs(lines) do
+    if line:sub(-1) ~= "\r" and not (data.no_eol and i == #lines) then
+      return
+    end
+  end
+  data.crlf = lines[1]:sub(-1) == "\r" or nil
+  for i, line in ipairs(lines) do
+    lines[i] = line:gsub("\r$", "")
+  end
 end
 
 ---Run git, and hand what it prints on success through `processor`.
@@ -287,9 +319,13 @@ function M.read(gin, host, bufnr, name)
       and function(_, _, on_exit)
         on_exit({ code = 0, stdout = view.source(host, parsed), stderr = "" })
       end
+    or view.fetch and function(_, opts, on_exit)
+      view.fetch(gin, parsed, opts, on_exit)
+    end
     or type(processor) == "string" and processed(gin, host, processor)
     or gin.git
-  run(command_line(view, parsed.argv), { cwd = parsed.root, color = color }, function(result)
+  ---@cast run fun(argv: string[], opts: gin.GitOptions, on_exit: fun(result: gin.RunResult, data?: table))
+  run(command_line(view, parsed.argv), { cwd = parsed.root, color = color }, function(result, data)
     if not current() then
       return
     end
@@ -298,10 +334,16 @@ function M.read(gin, host, bufnr, name)
       text = text .. result.stderr
     end
     local raw = split_lines(text)
+    data = data or {}
+    if view.content and result.code == 0 then
+      take_line_ends(raw, text, data)
+    end
+    -- What git says went wrong is not to be edited and handed back.
+    local editable = view.editable and result.code == 0
     local lines, spans = raw, {}
     -- An editable buffer holds text to hand back as it is, which git does
     -- not color: what looks like an escape sequence there is the text's.
-    if not view.editable then
+    if not view.editable and not view.content then
       lines, spans = ansi.parse(raw)
     end
     ---@type gin.ViewMeta
@@ -312,10 +354,10 @@ function M.read(gin, host, bufnr, name)
       lines = lines,
       spans = spans,
       entries = {},
-      data = {},
+      data = data,
     }
     if view.decorate then
-      view.decorate(meta)
+      view.decorate(meta, host)
     end
     local groups = {}
     local function group_of(style)
@@ -352,7 +394,7 @@ function M.read(gin, host, bufnr, name)
       detect = detect or nil,
       folds = meta.data.folds,
       annotations = annotations,
-      editable = view.editable,
+      editable = editable,
       writable = view.write ~= nil and not view.editable or nil,
       modified = view.modified and view.modified(host, parsed) or nil,
       fresh = not previous,
@@ -379,6 +421,9 @@ function M.read(gin, host, bufnr, name)
         host.cursor(bufnr, lnum)
       end
       s.line = nil
+    end
+    if view.content then
+      host.update_diff(bufnr)
     end
     M.cursor_moved(host, bufnr)
     M.show_selected(host, bufnr)
@@ -622,18 +667,81 @@ function M.write(gin, host, bufnr)
   view_of(parsed).write(gin, host, bufnr, parsed)
 end
 
+---Per host, per worktree root: what `refresh` last saw of the repository.
+---@type table<gin.Host, table<string, string>>
+local seen = setmetatable({}, { __mode = "k" })
+
+---Read the views of the worktree of `bufnr`, or of every worktree, again when
+---git ran outside the editor meanwhile, as in a terminal: those showing the
+---repository when a ref or the index moved, and those showing the files of
+---the worktree in any case. A raw buffer is left alone, as its command may do
+---anything when run again.
+---@param gin gin.Api
+---@param host gin.Host
+---@param bufnr? integer
+function M.refresh(gin, host, bufnr)
+  local only
+  if bufnr then
+    local parsed = bufname.parse(host.buffer_name(bufnr) or "")
+    if not parsed then
+      return
+    end
+    only = parsed.root
+  end
+  local settled = {}
+  for _, buf in ipairs(host.buffers()) do
+    local parsed = bufname.parse(buf.name)
+    -- One still being read shows what there is now as it is.
+    if parsed and M.meta(host, buf.bufnr) and (not only or parsed.root == only) then
+      local view = view_of(parsed)
+      if view.live then
+        M.read(gin, host, buf.bufnr, buf.name)
+      elseif not view.editable and (parsed.params.view or "buffer") ~= "buffer" then
+        settled[parsed.root] = settled[parsed.root] or {}
+        table.insert(settled[parsed.root], buf)
+      end
+    end
+  end
+  seen[host] = seen[host] or {}
+  for root, bufs in pairs(settled) do
+    local told, waiting = {}, 2
+    local function ask(i, argv)
+      gin.git(argv, { cwd = root }, function(result)
+        told[i] = result.code == 0 and result.stdout or ""
+        waiting = waiting - 1
+        if waiting > 0 then
+          return
+        end
+        local now = table.concat(told, "\0")
+        local before = seen[host][root]
+        seen[host][root] = now
+        if before == now then
+          return
+        end
+        for _, buf in ipairs(bufs) do
+          if host.buffer_name(buf.bufnr) == buf.name then
+            M.read(gin, host, buf.bufnr, buf.name)
+          end
+        end
+      end)
+    end
+    ask(1, { "status", "--porcelain=v2", "--branch", "--untracked-files=no" })
+    ask(2, { "for-each-ref", "--format=%(objectname) %(refname)" })
+  end
+end
+
 M.OPTIONS = { opener = "value", monochrome = "flag", filetype = "value", processor = "value" }
 
 ---Open `view` for the arguments of its Ex command as typed.
 ---@param gin gin.Api
 ---@param host gin.Host
 ---@param view string
----@param line string
----@param opts { bang?: boolean, mods?: string }
+---@param words string[]
+---@param opts { bang?: boolean, mods?: string, options?: table<string, "flag"|"value"> }
 ---@return integer bufnr
-function M.command(gin, host, view, line, opts)
-  local options, rest = args.parse(args.split(line, require("gin.expand").expander(host)))
-  args.validate(options, M.OPTIONS)
+function M.command(gin, host, view, words, opts)
+  local options, rest = args.parse(words)
+  args.validate(options, opts.options or M.OPTIONS)
   local opener = options.opener
   local filetype = options.filetype
   local processor = options.processor

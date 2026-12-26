@@ -91,6 +91,21 @@
 ---@field delete_file fun(path: string)
 ---Set or clear the executable bit of the file at `path`.
 ---@field set_executable fun(path: string, on: boolean)
+---Whether the file at `path` has its executable bit set.
+---@field executable fun(path: string): boolean
+---Whether `path` itself is a symbolic link.
+---@field is_link fun(path: string): boolean
+---Open `middle` between `left` and `right`, all three in diff mode in a new
+---tab page, the cursor in `middle`, each pane named by its title and what it
+---tells in its statusline, or its winbar where the statusline is the user's
+---(g:gin_statusline). With `mappings`, dp in a side puts the hunk of the line
+---into `middle`. Returns the buffers.
+---@field open_panes fun(left: gin.Pane, middle: gin.Pane, right: gin.Pane, mappings: boolean): { left: integer, middle: integer, right: integer }
+---Close the tab page of the window showing `bufnr`, wiping out the vim-gin
+---buffers only it showed, and go to the window showing `back`, if any.
+---@field close_tab fun(bufnr: integer, back?: integer)
+---Take the differences of the windows showing `bufnr` in diff mode anew.
+---@field update_diff fun(bufnr: integer)
 ---Wipe out the buffer `bufnr`.
 ---@field wipe fun(bufnr: integer)
 ---Stop showing `bufnr` and wipe it out: a window showing it shows the buffer
@@ -123,6 +138,8 @@
 ---@field setting fun(name: string): string?
 ---The value of g:gin_{name} when it is a dictionary, nil otherwise.
 ---@field setting_dict fun(name: string): table<string, any>?
+---The value of g:gin_{name} when it is a list, nil otherwise.
+---@field setting_list fun(name: string): any[]?
 ---Show `panel` in a window floating over the window `panel.window`, which
 ---takes no focus, in place of the one shown for `bufnr` before.
 ---@field open_detail fun(bufnr: integer, panel: gin.DetailPanel)
@@ -139,6 +156,13 @@
 ---@field list fun(value: any): any[]
 ---Turn a Lua table into a list to hand back to the editor.
 ---@field to_list fun(items: any[]): any
+
+---A pane of a tab page that `open_panes` opens.
+---@class gin.Pane
+---@field path string the file it shows, or the name of a vim-gin buffer
+---@field title string its name, such as INDEX
+---@field about string what it is, or what to do with it
+---@field editable? boolean
 
 ---@class gin.Content
 ---@field lines string[]

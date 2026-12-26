@@ -24,6 +24,8 @@ local M = {
   write_file = common.write_file,
   set_executable = common.set_executable,
   delete_file = common.delete_file,
+  executable = common.executable,
+  is_link = common.is_link,
   wipe = common.wipe,
   vertical = common.vertical,
   width = common.width,
@@ -36,6 +38,24 @@ end
 
 function M.leave(bufnr, previous)
   common.leave(bufnr, previous, M.list)
+end
+
+function M.open_panes(left, middle, right, mappings)
+  return common.open_panes(left, middle, right, mappings, function(value)
+    return value
+  end)
+end
+
+function M.close_tab(bufnr, back)
+  common.close_tab(bufnr, back, M.list)
+end
+
+function M.update_diff(bufnr)
+  common.update_diff(bufnr, M.list)
+end
+
+function M.setting_list(name)
+  return common.setting_list(name, M.list)
 end
 
 function M.setting_dict(name)
@@ -54,7 +74,9 @@ function M.render(bufnr, content)
   local restore = common.keep_views(bufnr, M.list, content.fresh)
   local closed = content.folds and common.closed_folds(bufnr, M.list)
   vim.bo[bufnr].modifiable = true
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, content.lines)
+  common.without_undo(bufnr, function()
+    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, content.lines)
+  end)
   vim.api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
   for name, style in pairs(content.groups) do
     local hl = common.highlight(style, terminal_color)
@@ -107,7 +129,7 @@ function M.render(bufnr, content)
 end
 
 function M.run(argv, opts, on_exit)
-  local system_opts = { cwd = opts.cwd, env = opts.env, stdin = opts.stdin, text = true }
+  local system_opts = { cwd = opts.cwd, env = opts.env, stdin = opts.stdin }
   local stderr, feed, flush = {}, nil, nil
   if opts.on_stderr then
     feed, flush = common.line_splitter(opts.on_stderr)
@@ -200,7 +222,7 @@ function M.lines(bufnr)
 end
 
 function M.replace_lines(bufnr, first, last, lines)
-  common.replace_lines(bufnr, first, last, lines, M.to_list)
+  common.replace_lines(bufnr, first, last, lines, M.to_list, M.list)
 end
 
 local cursor_entry = vim.api.nvim_create_namespace("gin-cursor-entry")

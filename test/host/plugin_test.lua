@@ -13,13 +13,13 @@ local function fresh(before, expr)
 end
 
 local DEFINED =
-  "[exists(':Gin'), exists(':GinBuffer'), exists(':GinStatus'), exists('g:loaded_gin_lua')]"
+  "[exists(':Gin'), exists(':GinBuffer'), exists('g:loaded_gin'), exists('g:loaded_gin_lua')]"
 
 return {
   {
     "defines the commands of the denops implementation alone unless g:gin_lua is set",
     function()
-      h.eq("[2, 2, 2, 0]\n", fresh("let g:gin_test = 1", DEFINED))
+      h.eq("[2, 2, 1, 0]\n", fresh("let g:gin_test = 1", DEFINED))
     end,
   },
   {

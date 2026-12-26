@@ -24,6 +24,8 @@ local M = {
   write_file = common.write_file,
   set_executable = common.set_executable,
   delete_file = common.delete_file,
+  executable = common.executable,
+  is_link = common.is_link,
   wipe = common.wipe,
   vertical = common.vertical,
   width = common.width,
@@ -36,6 +38,22 @@ end
 
 function M.leave(bufnr, previous)
   common.leave(bufnr, previous, M.list)
+end
+
+function M.open_panes(left, middle, right, mappings)
+  return common.open_panes(left, middle, right, mappings, vim.dict)
+end
+
+function M.close_tab(bufnr, back)
+  common.close_tab(bufnr, back, M.list)
+end
+
+function M.update_diff(bufnr)
+  common.update_diff(bufnr, M.list)
+end
+
+function M.setting_list(name)
+  return common.setting_list(name, M.list)
 end
 
 function M.setting_dict(name)
@@ -82,10 +100,12 @@ function M.render(bufnr, content)
   local lines = #content.lines > 0 and content.lines or { "" }
   local old = vim.fn.len(vim.fn.getbufline(bufnr, 1, "$"))
   vim.fn.setbufvar(bufnr, "&modifiable", 1)
-  vim.fn.setbufline(bufnr, 1, vim.list(lines))
-  if old > #lines then
-    vim.fn.deletebufline(bufnr, #lines + 1, "$")
-  end
+  common.without_undo(bufnr, function()
+    vim.fn.setbufline(bufnr, 1, vim.list(lines))
+    if old > #lines then
+      vim.fn.deletebufline(bufnr, #lines + 1, "$")
+    end
+  end)
   vim.fn.prop_clear(1, #lines, vim.dict({ bufnr = bufnr }))
   for name, style in pairs(content.groups) do
     define(name, style)
@@ -285,7 +305,7 @@ function M.lines(bufnr)
 end
 
 function M.replace_lines(bufnr, first, last, lines)
-  common.replace_lines(bufnr, first, last, lines, M.to_list)
+  common.replace_lines(bufnr, first, last, lines, M.to_list, M.list)
 end
 
 -- Per buffer, the popup of its detail panel.

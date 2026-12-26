@@ -34,6 +34,20 @@ command! -bang -nargs=* -complete=customlist,s:complete_buffer GinBuffer
       \ call luaeval('require("gin.host.entry").gin_buffer(_A[1], _A[2], _A[3])',
       \ [<q-args>, <bang>0, <q-mods>])
 
+function! s:complete_view(arglead, cmdline, cursorpos) abort
+  return luaeval('require("gin.host.entry").complete_view(_A[1], _A[2], _A[3])',
+        \ [a:arglead, a:cmdline, a:cursorpos])
+endfunction
+
+for s:name in ['GinStatus', 'GinDiff', 'GinEdit', 'GinPatch']
+  execute printf(
+        \ 'command! -bang -nargs=* -complete=customlist,%s %s'
+        \ . ' call luaeval(''require("gin.host.entry").view(_A[1], _A[2], _A[3], _A[4])'','
+        \ . ' [''%s'', <q-args>, <bang>0, <q-mods>])',
+        \ expand('<SID>') . 'complete_view', s:name, s:name)
+endfor
+unlet s:name
+
 function! s:highlight() abort
   highlight default link GinCursorEntry CursorLine
   highlight default link GinCursorCommit CursorLine
@@ -43,6 +57,11 @@ function! s:highlight() abort
   call s:detail_border()
   highlight default link GinDetailTitle Title
   highlight default link GinDetailDim Comment
+  highlight default link GinDetailCommit Function
+  highlight default link GinDetailRef Special
+  highlight default link GinDetailAlert WarningMsg
+  execute 'highlight default link GinDetailAdded' (hlexists('Added') ? 'Added' : 'DiffAdd')
+  execute 'highlight default link GinDetailRemoved' (hlexists('Removed') ? 'Removed' : 'DiffDelete')
   highlight default link GinStatusline StatusLine
   highlight default link GinStatuslineView PmenuSel
   highlight default link GinStatuslineEdit Search
@@ -244,6 +263,9 @@ augroup gin_plugin
   autocmd BufUnload gin://*
         \ call luaeval('require("gin.host.entry").forget_buffer(_A)', str2nr(expand('<abuf>')))
   autocmd VimLeavePre * call luaeval('require("gin.host.entry").leave()')
+  autocmd BufEnter gin://*
+        \ call luaeval('require("gin.host.entry").refresh_buffers(_A)', bufnr())
+  autocmd FocusGained * call luaeval('require("gin.host.entry").refresh_buffers(0)')
   autocmd User GinCommandPost
         \ call luaeval('require("gin.host.entry").reload_buffers()')
 augroup END

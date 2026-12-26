@@ -12,6 +12,7 @@ function! gin#statusline#enter() abort
 endfunction
 
 let s:EXPR = '%!gin#statusline#render()'
+let s:PANE = '%!gin#statusline#pane()'
 
 " Draw the statusline of the view the current window shows.
 function! gin#statusline#attach() abort
@@ -19,9 +20,18 @@ function! gin#statusline#attach() abort
   if !get(g:, 'gin_statusline', 1)
     return
   endif
+  if &l:statusline ==# s:PANE && s:is_pane(win_getid())
+    return
+  endif
   if &l:statusline !=# s:EXPR
     let &l:statusline = s:EXPR
   endif
+endfunction
+
+" Whether the window `winid` still shows the buffer it is a pane for.
+function! s:is_pane(winid) abort
+  let l:pane = getwinvar(a:winid, 'gin_pane', {})
+  return !empty(l:pane) && l:pane.bufnr == winbufnr(a:winid)
 endfunction
 
 " The windows whose statusline is to be given back, by window ID.
@@ -50,6 +60,11 @@ function! s:release(winid) abort
       return
     endif
     call win_execute(a:winid, 'setlocal statusline=')
+  elseif l:statusline ==# s:PANE && !s:is_pane(a:winid)
+    call win_execute(a:winid, 'setlocal statusline=')
+  endif
+  if exists('+winbar') && getwinvar(a:winid, '&winbar') ==# s:PANE && !s:is_pane(a:winid)
+    call win_execute(a:winid, 'setlocal winbar=')
   endif
   redrawstatus!
 endfunction
@@ -76,4 +91,16 @@ function! gin#statusline#render() abort
   endif
   return luaeval('require("gin.host.entry").statusline(_A[1], _A[2])',
         \ [l:winid, l:winid == s:current ? v:true : v:false])
+endfunction
+
+" The 'statusline' or the winbar of a pane, naming it, or the user's own once
+" the window shows another buffer.
+function! gin#statusline#pane() abort
+  let l:winid = get(g:, 'statusline_winid', win_getid())
+  if !s:is_pane(l:winid)
+    call s:give_back(l:winid)
+    return s:users()
+  endif
+  return luaeval('require("gin.host.entry").pane_statusline(_A[1], _A[2])',
+        \ [getwinvar(l:winid, 'gin_pane'), l:winid == s:current ? v:true : v:false])
 endfunction

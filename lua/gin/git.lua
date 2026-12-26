@@ -119,7 +119,10 @@ function M.run(host, argv, opts, on_exit)
   local result
   -- Without the flag, reading may write: git status refreshes the index, and
   -- holds its lock while another git may want it.
-  M.start(host, { "--no-optional-locks" }, argv, opts, function(r)
+  -- Paths outside ASCII are printed as they are, to be read by people and
+  -- handed back to git alike.
+  local flags = { "--no-optional-locks", "-c", "core.quotePath=false" }
+  M.start(host, flags, argv, opts, function(r)
     result = r
     if on_exit then
       on_exit(r)

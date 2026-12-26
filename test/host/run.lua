@@ -47,8 +47,10 @@ local function run_case(fn)
   return true
 end
 
+-- g:gin_test_files narrows what runs down to some of the files.
+local pattern = vim.fn.eval("get(g:, 'gin_test_files', 'test/host/*_test.lua')")
 local files = {}
-for path in tostring(vim.fn.glob("test/host/*_test.lua")):gmatch("[^\n]+") do
+for path in tostring(vim.fn.glob(pattern)):gmatch("[^\n]+") do
   files[#files + 1] = path
 end
 table.sort(files)

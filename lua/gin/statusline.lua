@@ -13,6 +13,7 @@ local M = {}
 ---@field view string
 ---@field editable boolean a buffer to edit and hand back to git
 ---@field selected integer the commits selected in its worktree
+---@field tally? string what the lines of the view come to
 ---@field here? gin.StatuslineHere the worktree, when asked for with `here`
 
 ---The parts of the statusline of `bufnr`, or nil when it is no view, or one
@@ -27,9 +28,11 @@ function M.parts(host, bufnr, here)
     return nil
   end
   local root = meta.parsed.root
+  local def = view.get(meta.view)
   return {
     view = meta.view,
-    editable = view.get(meta.view).editable == true,
+    editable = def.editable == true,
+    tally = def.tally and def.tally(meta, require("gin.glyph").resolve(host)) or nil,
     selected = #selection.list(host, root),
     here = here and { root = root:match("([^/]+)/*$") or root } or nil,
   }

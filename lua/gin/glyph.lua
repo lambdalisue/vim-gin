@@ -38,6 +38,18 @@ M.NAMES = {
   "worktree",
   "line",
   "separator",
+  "commit",
+  "author",
+  "date",
+  "file",
+  "added",
+  "removed",
+  "dot",
+  "branch",
+  "traffic",
+  "alert",
+  "checked",
+  "partial",
   "border_top_left",
   "border_top",
   "border_top_right",
@@ -60,6 +72,19 @@ M.PRESETS = {
     worktree = u(0xF401), -- nf-oct-repo
     line = u(0xE0A1), -- nf-pl-line_number
     separator = u(0xE0B3), -- nf-pl-right_soft_divider
+    commit = u(0xF417), -- nf-oct-git_commit
+    author = u(0xF007), -- nf-fa-user
+    date = u(0xF017), -- nf-fa-clock_o
+    file = u(0xF4A5), -- nf-oct-file
+    added = "+",
+    removed = "-",
+    dot = "",
+    branch = u(0xF418), -- nf-oct-git_branch
+    traffic = u(0xF46A), -- nf-oct-sync
+    alert = u(0xF421), -- nf-oct-alert
+    -- One family, as ◐ is drawn larger than ● by many fonts.
+    checked = u(0xF111), -- nf-fa-circle
+    partial = u(0xF042), -- nf-fa-adjust
     border_top_left = "╭",
     border_top = "─",
     border_top_right = "╮",
@@ -77,6 +102,19 @@ M.PRESETS = {
     worktree = "⌂",
     line = "",
     separator = "│",
+    commit = "◉",
+    author = "",
+    date = "",
+    file = "",
+    added = "+",
+    removed = "-",
+    dot = "·",
+    branch = "⚑",
+    traffic = "",
+    alert = "⚠",
+    checked = "●",
+    -- Not ◐, which many fonts draw larger than ●.
+    partial = "•",
     border_top_left = "╭",
     border_top = "─",
     border_top_right = "╮",
@@ -94,6 +132,18 @@ M.PRESETS = {
     worktree = "",
     line = "",
     separator = "|",
+    commit = "",
+    author = "",
+    date = "",
+    file = "",
+    added = "+",
+    removed = "-",
+    dot = "-",
+    branch = "",
+    traffic = "",
+    alert = "!",
+    checked = "x",
+    partial = "-",
     border_top_left = "+",
     border_top = "-",
     border_top_right = "+",

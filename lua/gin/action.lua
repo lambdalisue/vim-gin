@@ -9,6 +9,7 @@ local M = {}
 ---@class gin.Action
 ---@field desc string
 ---@field fn fun(ctx: gin.ActionContext)
+---@field changes? boolean it changes the repository, and so has the key of the Vim command that edits text the way closest to it
 
 ---@class gin.ActionContext
 ---@field gin gin.Api
@@ -181,6 +182,31 @@ local GOES = {
   child = "gc",
 }
 
+---The keys of the actions changing the repository: the key of the Vim command
+---closest to each, which a buffer not to be edited has no other use for, and
+---the key in visual mode of an action on several lines. An action without one
+---is reached by name.
+local CHANGES = {
+  amend = { "J" },
+  ["branch:new"] = { "o" },
+  ["branch:set"] = { "gB" },
+  ["cherry-pick"] = { "p" },
+  apply = { "p" },
+  pop = { "P" },
+  commit = { "cc" },
+  delete = { "dd", "d" },
+  discard = { "dd", "d" },
+  drop = { "dd", "d" },
+  fixup = { "J", "J" },
+  patch = { "gS" },
+  rename = { "cw" },
+  reword = { "cw" },
+  split = { "gS" },
+  switch = { "i" },
+  toggle = { "x", "x" },
+  ["worktree:add"] = { "o" },
+}
+
 ---The default keys of `view_def` as { lhs, action, mode }, in normal mode
 ---unless `mode` says otherwise. A key that opens a view in a new window
 ---splits it vertically when `vertical`.
@@ -218,6 +244,13 @@ function M.keys(view_def, vertical)
     if name == "yank:commit" then
       keys[#keys + 1] = { "YY", name }
       keys[#keys + 1] = { "Y", name, "x" }
+    end
+    local change = all[name].changes and CHANGES[name]
+    if change then
+      keys[#keys + 1] = { change[1], name }
+      if change[2] then
+        keys[#keys + 1] = { change[2], name, "x" }
+      end
     end
     if GOES[name] then
       keys[#keys + 1] = { GOES[name], name }

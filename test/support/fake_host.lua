@@ -304,6 +304,13 @@ function M.new(opts)
     return host.dict_settings[name]
   end
 
+  -- The g:gin_* lists set, by name without the prefix.
+  host.list_settings = {}
+
+  function host.setting_list(name)
+    return host.list_settings[name]
+  end
+
   -- Per buffer, the detail panel shown, and how many times one was drawn
   -- or closed.
   host.details = {}
@@ -421,6 +428,37 @@ function M.new(opts)
   function host.set_executable(path, on)
     host.executables[path] = on or nil
   end
+
+  function host.executable(path)
+    return host.executables[path] == true
+  end
+
+  -- The symbolic links, by absolute path.
+  host.symlinks = {}
+
+  function host.is_link(path)
+    return host.symlinks[path] == true
+  end
+
+  -- The panes opened, in order, and the tab pages closed.
+  host.panes = {}
+  host.closed_tabs = {}
+
+  function host.open_panes(left, middle, right, mappings)
+    host.panes[#host.panes + 1] =
+      { left = left, middle = middle, right = right, mappings = mappings }
+    return {
+      left = host.open(left.path, {}),
+      middle = host.open(middle.path, {}),
+      right = host.open(right.path, {}),
+    }
+  end
+
+  function host.close_tab(bufnr, back)
+    host.closed_tabs[#host.closed_tabs + 1] = { bufnr = bufnr, back = back }
+  end
+
+  function host.update_diff() end
 
   function host.wipe(bufnr)
     host.wiped[#host.wiped + 1] = bufnr

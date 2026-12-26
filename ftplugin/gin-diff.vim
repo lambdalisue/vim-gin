@@ -1,6 +1,12 @@
 if exists('b:did_ftplugin')
   finish
 endif
+
+if get(g:, 'gin_lua')
+  setlocal nolist nospell nomodeline
+  let b:did_ftplugin = 1
+  finish
+endif
 runtime ftplugin/diff.vim
 
 let s:winid = win_getid()

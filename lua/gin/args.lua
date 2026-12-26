@@ -139,7 +139,7 @@ end
 
 ---Raise an error for the first option not in `known`.
 ---@param opts table<string, string|true>
----@param known table<string, true>
+---@param known table<string, any>
 function M.validate(opts, known)
   local names = {}
   for name in pairs(opts) do

@@ -27,6 +27,15 @@ function M.gin_buffer(line, bang, mods)
   report(require("gin.command.buffer").command, gin, host, line, { bang = bang == 1, mods = mods })
 end
 
+---Open the view of a view command such as :GinStatus.
+---@param name string the Ex command
+---@param line string its arguments as typed
+---@param bang integer
+---@param mods string
+function M.view(name, line, bang, mods)
+  report(require("gin.command.views").run, gin, host, name, line, { bang = bang == 1, mods = mods })
+end
+
 ---Fill a gin:// buffer the editor is reading (BufReadCmd).
 ---@param bufnr integer
 ---@param name string
@@ -128,6 +137,39 @@ function M.leave()
   pcall(require("gin.bridge").leave, host)
 end
 
+---Put the hunk at line `lnum` of the side pane `side` into the middle pane
+---`bufnr` (dp in a side pane).
+---@param bufnr integer
+---@param side "left"|"right"
+---@param lnum integer
+function M.diffput(bufnr, side, lnum)
+  report(require("gin.view.panes").put, host, bufnr, side, lnum)
+end
+
+---The statusline of a pane (w:gin_pane) as a 'statusline' format, highlighted
+---when `active`. It never fails.
+---@param pane { title: string, about: string, editable: boolean }
+---@param active boolean
+---@return string
+function M.pane_statusline(pane, active)
+  local glyph = require("gin.glyph")
+  local glyphs_ok, glyphs = pcall(glyph.resolve, host)
+  local ok, line = pcall(require("gin.host.common").pane_statusline, {
+    title = tostring(pane.title),
+    about = tostring(pane.about),
+    editable = pane.editable == true or pane.editable == 1,
+  }, active, glyphs_ok and glyphs or glyph.PRESETS[glyph.DEFAULT_PRESET])
+  return ok and line or " %f%=%l/%L "
+end
+
+---Read views again when git changed the repository outside the editor: those
+---of the worktree of `bufnr` (BufEnter of a gin:// buffer), or every one when
+---`bufnr` is 0 (FocusGained). It runs unasked, so it never reports a failure.
+---@param bufnr integer
+function M.refresh_buffers(bufnr)
+  pcall(require("gin.view").refresh, gin, host, bufnr ~= 0 and bufnr or nil)
+end
+
 ---Refresh every loaded gin:// buffer (User GinCommandPost).
 function M.reload_buffers()
   report(require("gin.view").reload, gin, host)
@@ -146,6 +188,11 @@ end
 
 function M.complete_buffer(_, cmdline, cursorpos)
   return complete(cmdline, cursorpos, require("gin.command.buffer").COMMAND)
+end
+
+function M.complete_view(_, cmdline, cursorpos)
+  local command = require("gin.command.views").find(cmdline)
+  return command and complete(cmdline, cursorpos, command) or host.to_list({})
 end
 
 return M

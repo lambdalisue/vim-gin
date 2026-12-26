@@ -5,11 +5,26 @@ local git = require("gin.git")
 
 local M = {}
 
----The file of the current buffer, relative to its worktree root.
+-- The views showing one file, whose path is the last of their arguments.
+local FILES = { edit = true, file = true, patch = true }
+
+---The path of the one file a vim-gin buffer shows, nil when it shows none.
+---@param parsed? gin.Bufname
+---@return string?
+function M.shown(parsed)
+  return parsed and FILES[parsed.params.view] and parsed.argv[#parsed.argv] or nil
+end
+
+---The file of the current buffer, relative to its worktree root. A view
+---showing one file, as it is in the index or a commit, stands for that file.
 ---@param host gin.Host
 ---@return string
 function M.path(host)
   local name = host.bufname()
+  local shown = name:find("^gin://") and M.shown(require("gin.bufname").parse(name))
+  if shown then
+    return shown
+  end
   if name:find("^gin://") then
     error("gin: % stands for no file in this buffer", 0)
   end

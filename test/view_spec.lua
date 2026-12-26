@@ -35,7 +35,7 @@ local NAME = "gin:///repo;view=probe#-n 5"
 ---The git words after the global options vim-gin always adds.
 local function words(run)
   local w = {}
-  for i = 6, #run.argv do
+  for i = 8, #run.argv do
     w[#w + 1] = run.argv[i]
   end
   return w

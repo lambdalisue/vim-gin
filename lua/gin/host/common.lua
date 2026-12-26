@@ -206,7 +206,13 @@ end
 ---@param last integer
 ---@param lines string[]
 ---@param to_list fun(items: any[]): any
-function M.replace_lines(bufnr, first, last, lines, to_list)
+---@param list fun(value: any): any[]
+function M.replace_lines(bufnr, first, last, lines, to_list, list)
+  -- An empty buffer still has a line, which appending would leave behind.
+  if #lines > 0 and #M.lines(bufnr, list) == 0 then
+    vim.fn.setbufline(bufnr, 1, to_list(lines))
+    return
+  end
   local old, new = last - first + 1, #lines
   local head, tail = {}, {}
   for i, line in ipairs(lines) do
@@ -330,6 +336,143 @@ end
 
 function M.delete_file(path)
   vim.fn.delete(path)
+end
+
+---@param path string
+---@return boolean
+function M.executable(path)
+  return vim.fn.getfperm(path):sub(3, 3) == "x"
+end
+
+---@param path string
+---@return boolean
+function M.is_link(path)
+  return vim.fn.getftype(path) == "link"
+end
+
+---@param name string
+---@param list fun(value: any): any[]
+---@return any[]?
+function M.setting_list(name, list)
+  local var = "g:gin_" .. name
+  if vim.fn.exists(var) == 0 or vim.fn.eval("type(" .. var .. ") == v:t_list") == 0 then
+    return nil
+  end
+  return list(vim.fn.eval(var))
+end
+
+-- What the statusline or the winbar of a pane draws.
+local PANE_LINE = "%!gin#statusline#pane()"
+
+---@param left gin.Pane
+---@param middle gin.Pane
+---@param right gin.Pane
+---@param mappings boolean
+---@param to_dict fun(value: table): any
+---@return { left: integer, middle: integer, right: integer }
+function M.open_panes(left, middle, right, mappings, to_dict)
+  M.ex("silent tabnew " .. vim.fn.fnameescape(middle.path))
+  local wins = { middle = vim.fn.win_getid() }
+  M.ex("silent leftabove vsplit " .. vim.fn.fnameescape(left.path))
+  wins.left = vim.fn.win_getid()
+  vim.fn.win_gotoid(wins.middle)
+  M.ex("silent rightbelow vsplit " .. vim.fn.fnameescape(right.path))
+  wins.right = vim.fn.win_getid()
+  -- The statusline is the user's where they keep it in views; the winbar,
+  -- where there is one, then names the pane instead.
+  local option = (vim.fn.exists("+winbar") == 1 and M.setting("statusline") == "0") and "winbar"
+    or "statusline"
+  local bufnrs = {}
+  for side, winid in pairs(wins) do
+    bufnrs[side] = vim.fn.winbufnr(winid)
+  end
+  for side, pane in pairs({ left = left, middle = middle, right = right }) do
+    local winid = wins[side]
+    local editable = pane.editable == true
+    vim.fn.setwinvar(
+      winid,
+      "gin_pane",
+      to_dict({
+        title = pane.title,
+        about = pane.about,
+        editable = editable,
+        side = side,
+        bufnr = bufnrs[side],
+        middle = bufnrs.middle,
+      })
+    )
+    vim.fn.setwinvar(winid, "&" .. option, PANE_LINE)
+    if side ~= "middle" then
+      vim.fn.win_execute(
+        winid,
+        "nnoremap <buffer><silent> <Plug>(gin-diffput) <Cmd>call gin#pane#put()<CR>"
+      )
+      if mappings then
+        vim.fn.win_execute(
+          winid,
+          "if !get(maparg('dp', 'n', 0, 1), 'buffer', 0) | execute 'nmap <buffer> dp <Plug>(gin-diffput)' | endif"
+        )
+      end
+    end
+  end
+  for _, winid in pairs(wins) do
+    vim.fn.win_execute(winid, "silent diffthis")
+  end
+  vim.fn.win_gotoid(wins.middle)
+  return bufnrs
+end
+
+---@param bufnr integer
+---@param back? integer
+---@param list fun(value: any): any[]
+function M.close_tab(bufnr, back, list)
+  local winid = list(vim.fn.win_findbuf(bufnr))[1]
+  if winid then
+    local tabnr = list(vim.fn.win_id2tabwin(winid))[1]
+    local buffers = list(vim.fn.tabpagebuflist(tabnr))
+    for nr = 1, vim.fn.tabpagewinnr(tabnr, "$") do
+      local id = vim.fn.win_getid(nr, tabnr)
+      if vim.fn.bufname(vim.fn.winbufnr(id)):find("^gin://") == nil then
+        -- A file shown later takes after the window it was last shown in.
+        vim.fn.win_execute(id, "diffoff | setlocal statusline< | unlet! w:gin_pane")
+        vim.fn.win_execute(
+          id,
+          "if maparg('dp', 'n') ==# '<Plug>(gin-diffput)' | execute 'nunmap <buffer> dp' | endif"
+        )
+      end
+    end
+    if vim.fn.tabpagenr("$") > 1 then
+      M.ex("silent tabclose " .. tabnr)
+    else
+      vim.fn.win_gotoid(winid)
+      M.ex("silent only")
+    end
+    for _, buf in ipairs(buffers) do
+      local unseen = vim.fn.bufexists(buf) == 1 and #list(vim.fn.win_findbuf(buf)) == 0
+      if buf ~= back and unseen and vim.fn.bufname(buf):find("^gin://") then
+        M.ex("silent bwipeout! " .. buf)
+      end
+    end
+  end
+  if vim.fn.bufexists(bufnr) == 1 then
+    M.ex("silent bwipeout! " .. bufnr)
+  end
+  local back_win = back and list(vim.fn.win_findbuf(back))[1]
+  if back_win then
+    vim.fn.win_gotoid(back_win)
+  end
+end
+
+---Take the differences between the buffers in diff mode anew, as filling one
+---from a callback leaves them as they were.
+---@param bufnr integer
+---@param list fun(value: any): any[]
+function M.update_diff(bufnr, list)
+  for _, winid in ipairs(list(vim.fn.win_findbuf(bufnr))) do
+    if vim.fn.getwinvar(winid, "&diff") ~= 0 then
+      vim.fn.win_execute(winid, "diffupdate")
+    end
+  end
 end
 
 function M.wipe(bufnr)
@@ -489,6 +632,9 @@ function M.statusline(parts, active, glyphs)
   if parts.selected > 0 then
     put("Selected", "  " .. lead("selected") .. parts.selected .. " selected")
   end
+  if parts.tally then
+    put(nil, "  " .. text(parts.tally))
+  end
   -- A view is never modified; a buffer to hand back to git may be.
   put(nil, (parts.editable and " %m" or "") .. "%=")
   -- Each part on the right after the separator, the first after a space.
@@ -506,6 +652,48 @@ function M.statusline(parts, active, glyphs)
   gap()
   put("Dim", lead("line") .. "%l/%L ")
   return table.concat(out)
+end
+
+---A 'statusline' format naming a pane: its title as a badge, the edit badge
+---for a pane to edit and the view badge for another, then what it is or what
+---to do with it, drawn with `glyphs`; only an `active` window gets colors.
+---@param pane { title: string, about: string, editable: boolean }
+---@param active boolean
+---@param glyphs gin.Glyphs
+---@return string
+function M.pane_statusline(pane, active, glyphs)
+  local function text(value)
+    return (tostring(value):gsub("%%", "%%%%"))
+  end
+  local out = {}
+  if active then
+    out[#out + 1] = "%#GinStatuslineInk" .. (pane.editable and "Edit" or "View") .. "#"
+  end
+  out[#out + 1] = " "
+    .. text(require("gin.glyph").lead(glyphs[pane.editable and "edit" or "view"]))
+    .. text(pane.title)
+    .. " "
+  if active then
+    out[#out + 1] = "%#GinStatusline#"
+  end
+  out[#out + 1] = "%< " .. text(pane.about) .. (pane.editable and " %m" or "") .. "%="
+  if active then
+    out[#out + 1] = "%#GinStatuslineInkDim#"
+  end
+  out[#out + 1] = " %l/%L "
+  return table.concat(out)
+end
+
+-- What gives a local 'undolevels' back to the global one.
+local GLOBAL_UNDOLEVELS = -123456
+
+---Fill `bufnr` by `fill` leaving no undo that would empty it again.
+---@param bufnr integer
+---@param fill fun()
+function M.without_undo(bufnr, fill)
+  vim.fn.setbufvar(bufnr, "&undolevels", -1)
+  fill()
+  vim.fn.setbufvar(bufnr, "&undolevels", GLOBAL_UNDOLEVELS)
 end
 
 ---Mark `bufnr` as written, as a :w that succeeded does.

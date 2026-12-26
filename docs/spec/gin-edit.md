@@ -1,0 +1,19 @@
+# :GinEdit
+
+`:GinEdit[!] [++opener={opener}] [{commit}] [{path}]` opens a file as git has
+it: as it is staged, or as it is in `{commit}`. Without `{path}` it is the file
+of the current buffer. A word alone names a file when there is one of that
+name, and a commit otherwise.
+
+A file as it is staged can be edited, and `:w` stages what the buffer holds.
+The file of the worktree is never touched. A file git does not know yet starts
+empty.
+
+What is staged keeps its mode and its line ends, and passes through the
+filters `.gitattributes` names, as with `git add`.
+
+`:w` refuses when the file was staged otherwise since it was read, so that
+neither change is lost unseen; `:edit!` reads it again. Files in conflict,
+binary files and symbolic links are not offered for editing.
+
+A file of a commit is read-only.

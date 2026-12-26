@@ -116,6 +116,50 @@ function M.commit(dir, message)
   M.git(dir, "commit", "--quiet", "--allow-empty", "-m", message)
 end
 
+---Wait until the current buffer is a view named `name` that has been read,
+---and return its number.
+function M.view(name)
+  local host = require("gin.host")
+  M.eventually(function()
+    local meta = require("gin.view").meta(host, vim.fn.bufnr())
+    return meta and meta.view == name
+  end, function()
+    return ("no %s view, but %s\n%s"):format(name, tostring(vim.fn.bufname("%")), M.messages())
+  end)
+  return vim.fn.bufnr()
+end
+
+---Wait until the current buffer holds `expected`.
+function M.eventually_lines(expected)
+  M.eventually(function()
+    return same(expected, M.lines())
+  end, function()
+    return ("expected %s, got %s\n%s"):format(show(expected), show(M.lines()), M.messages())
+  end)
+end
+
+---Press `keys`, with their mappings, on the line `pattern` finds first.
+function M.press(pattern, keys)
+  M.truthy(vim.fn.search(pattern, "cw") > 0, "no line matches " .. pattern)
+  vim.fn.feedkeys(vim.fn.eval('"' .. keys:gsub("<", "\\<") .. '"'), "xt")
+end
+
+---Answer the next questions of vim-gin with `answers`, and return a function
+---telling what was asked.
+function M.answers(...)
+  local host = require("gin.host")
+  local confirm, answers, asked = host.confirm, { ... }, {}
+  ---@diagnostic disable-next-line: duplicate-set-field
+  host.confirm = function(prompt)
+    asked[#asked + 1] = prompt
+    return table.remove(answers, 1) == true
+  end
+  return function()
+    host.confirm = confirm
+    return asked
+  end
+end
+
 ---Run another editor like this one in the current directory, without the
 ---user's configuration, until it ends: `before` runs ahead of its plugins,
 ---then each of `commands`.

@@ -9,10 +9,18 @@ describe("gin.git.run", function()
   it("runs git with the arguments after options that keep it to reading plain output", function()
     local host = fake_host.new()
     git.run(host, { "log", "-n", "5" }, {}, function() end)
-    assert.same(
-      { "git", "--no-pager", "-c", "color.ui=false", "--no-optional-locks", "log", "-n", "5" },
-      host.runs[1].argv
-    )
+    assert.same({
+      "git",
+      "--no-pager",
+      "-c",
+      "color.ui=false",
+      "--no-optional-locks",
+      "-c",
+      "core.quotePath=false",
+      "log",
+      "-n",
+      "5",
+    }, host.runs[1].argv)
   end)
 
   it("asks git for color when told to", function()
