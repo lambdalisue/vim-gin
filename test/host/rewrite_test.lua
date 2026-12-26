@@ -83,6 +83,14 @@ local function eventually_stopped(dir)
   end, h.messages)
 end
 
+---Abort the rebase as in a terminal, and wait until the log, which may show
+---the history of the stopped rebase, shows `expected` again.
+local function abort_elsewhere(dir, expected)
+  h.git(dir, "rebase", "--abort")
+  h.ex("GinLog! --format=%s")
+  h.eventually_lines(expected)
+end
+
 ---Open the status and run its abort, agreeing to what it asks.
 local function abort_in_status()
   h.ex("silent! only")
@@ -1023,7 +1031,7 @@ return {
       stage_and_change(dir)
       act("drop", 4)
       eventually_stopped(dir)
-      h.git(dir, "rebase", "--abort")
+      abort_elsewhere(dir, { "five", "four", "three", "two", "one" })
       act("drop", 2)
       eventually_history(dir, "one two three five")
       h.eventually(no_git_runs)
@@ -1185,11 +1193,11 @@ return {
       h.git(dir, "add", "two")
       act("fixup:staged", 4)
       eventually_stopped(dir)
-      h.git(dir, "rebase", "--abort")
+      abort_elsewhere(dir, { "fixup! two", "five", "four", "three", "two", "one" })
       h.write(dir .. "/three", { "third" })
       h.git(dir, "add", "three")
       local said = echoes()
-      act("fixup:staged", 3)
+      act("fixup:staged", 4)
       h.eventually(no_git_runs)
       h.truthy(said():find("git reset --soft HEAD^", 1, true))
     end,
