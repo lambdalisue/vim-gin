@@ -3,3 +3,7 @@
 .coverage
 .deps
 deno.lock
+/.envrc
+.direnv/
+result
+/.claude/worktrees/
