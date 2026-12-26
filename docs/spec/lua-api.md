@@ -29,8 +29,9 @@ the result still holds all of it.
 
 ## `gin.command(argv, opts?, on_exit?)`
 
-Does what `:Gin` does with `argv`: runs git, echoes what it printed, and
-then fires `User GinCommandPost`. Use it for commands that change the repository, so that
+Does what `:Gin` does with `argv`: runs git, asks the user what git asks (see
+`prompts.md`), echoes what git printed, and then fires
+`User GinCommandPost`. Use it for commands that change the repository, so that
 everything showing the repository refreshes.
 
 It returns at once unless `opts.wait` is true, which stands for `++wait`.

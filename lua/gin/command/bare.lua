@@ -1,4 +1,5 @@
 local args = require("gin.args")
+local bridge = require("gin.bridge")
 local git = require("gin.git")
 
 local M = {}
@@ -46,30 +47,32 @@ end
 ---@class gin.CommandOptions
 ---@field cwd? string a directory in the worktree to run in; by default the current buffer's or directory's
 ---@field env? table<string, string> added to the environment git inherits
----@field wait? boolean return only after git has finished
+---@field wait? boolean return only after git has finished, or has asked for an editor, which it cannot finish without
 ---@field stdin? string written to git's standard input
 ---@field on_stderr? fun(line: string) called with each line of git's standard error as soon as git prints it
 ---@field quiet? boolean echo nothing unless git fails, as for a command whose result shows elsewhere
 ---@field silent? boolean echo nothing at all, failures included, for a caller that tells them itself
 
 ---Run git with `argv` the way :Gin does: echo what it prints, then fire
----User GinCommandPost. `on_exit` receives the result after the echo.
+---User GinCommandPost. What git asks for in the middle, an editor or a
+---password, is asked in the running editor. `on_exit` receives the result
+---after the echo.
 ---@param host gin.Host
 ---@param argv string[]
 ---@param opts gin.CommandOptions
 ---@param on_exit? fun(result: gin.RunResult)
 function M.run(host, argv, opts, on_exit)
   local done = false
-  git.start(host, {}, argv, {
+  local asked = bridge.start(host, argv, {
     cwd = opts.cwd,
     env = opts.env,
     stdin = opts.stdin,
     on_stderr = opts.on_stderr,
-  }, function(result)
+  }, function(result, aborted)
     done = true
     local text = output(result)
     if text ~= "" and not opts.silent and not (opts.quiet and result.code == 0) then
-      host.echo(text, result.code ~= 0 and "ErrorMsg" or nil)
+      host.echo(text, result.code ~= 0 and not aborted and "ErrorMsg" or nil)
     end
     post(host)
     if on_exit then
@@ -79,7 +82,7 @@ function M.run(host, argv, opts, on_exit)
 
   if opts.wait then
     host.wait(git.WAIT_FOREVER, function()
-      return done
+      return done or asked()
     end)
   end
 end

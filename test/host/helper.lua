@@ -1,5 +1,7 @@
 local M = {}
 
+local ROOT = vim.fn.getcwd()
+
 M.ex = vim.cmd or vim.command
 
 local function show(value)
@@ -112,6 +114,35 @@ end
 function M.commit(dir, message)
   M.git(dir, "add", "--all")
   M.git(dir, "commit", "--quiet", "--allow-empty", "-m", message)
+end
+
+---Run another editor like this one in the current directory, without the
+---user's configuration, until it ends: `before` runs ahead of its plugins,
+---then each of `commands`.
+function M.editor(before, commands)
+  local argv = { vim.fn.eval("v:progpath") }
+  local function add(...)
+    for _, word in ipairs({ ... }) do
+      argv[#argv + 1] = word
+    end
+  end
+  if vim.api then
+    add("--headless")
+  else
+    add("-N", "-es")
+  end
+  add("-u", "NONE", "-i", "NONE", "-n")
+  add("--cmd", "set rtp^=" .. vim.fn.fnameescape(ROOT), "--cmd", before)
+  for _, command in ipairs(commands) do
+    add("-c", command)
+  end
+  local done
+  require("gin.host").run(argv, { cwd = vim.fn.getcwd() }, function()
+    done = true
+  end)
+  M.eventually(function()
+    return done
+  end, "the editor did not finish")
 end
 
 ---The message history.

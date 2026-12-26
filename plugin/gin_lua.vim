@@ -243,6 +243,7 @@ augroup gin_plugin
         \ call luaeval('require("gin.host.entry").write_buffer(_A)', str2nr(expand('<abuf>')))
   autocmd BufUnload gin://*
         \ call luaeval('require("gin.host.entry").forget_buffer(_A)', str2nr(expand('<abuf>')))
+  autocmd VimLeavePre * call luaeval('require("gin.host.entry").leave()')
   autocmd User GinCommandPost
         \ call luaeval('require("gin.host.entry").reload_buffers()')
 augroup END

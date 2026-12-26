@@ -16,6 +16,7 @@ M.SCHEME = "gin"
 -- arbitrary module.
 local VIEWS = {
   buffer = true,
+  editor = true,
 }
 
 ---How a view reads git and makes sense of what it prints.
@@ -31,7 +32,7 @@ local VIEWS = {
 ---@field yank? string the action of yy, and of y in visual mode
 ---@field detect? fun(meta: gin.ViewMeta): string? a path to take the filetype from, in place of `filetype`
 ---@field source? fun(host: gin.Host, parsed: gin.Bufname): string the text of the buffer, made by vim-gin rather than by running git
----@field forget? fun(host: gin.Host, parsed: gin.Bufname) called when the buffer is unloaded or read no more
+---@field forget? fun(host: gin.Host, parsed: gin.Bufname, bufnr: integer) called when the buffer is unloaded or read no more
 ---@field modified? fun(host: gin.Host, parsed: gin.Bufname): boolean whether the buffer stands for an edit not handed back yet, after its `source` was read, so that leaving it asks first as for a buffer edited
 ---@field editable? boolean a buffer to edit and hand back with `write`: read without colors, mapping no keys but `keys`, and never read again by itself, which would lose what is being written
 ---@field keys? { [1]: string, [2]: string }[] the default keys of an editable buffer, as { lhs, action }, which editing must leave alone
@@ -582,12 +583,13 @@ function M.forget(host, bufnr)
   local per_host = states[host]
   local s = per_host and per_host[bufnr]
   if s then
-    local view = s.meta and view_of(s.meta.parsed)
-    if view and view.forget then
-      view.forget(host, s.meta.parsed)
-    end
+    local parsed = s.meta and s.meta.parsed
     s.generation = s.generation + 1
     per_host[bufnr] = nil
+    local view = parsed and view_of(parsed)
+    if parsed and view and view.forget then
+      view.forget(host, parsed, bufnr)
+    end
   end
   if per_host then
     require("gin.view.detail").forget(host, bufnr)

@@ -260,30 +260,34 @@ function M.input(prompt, completion, to_list)
   return answer
 end
 
----Make a named pipe and return its path.
----@return string
-function M.fifo()
-  if vim.fn.has("win32") == 1 then
-    error("gin: answering git needs named pipes, which Windows does not have", 0)
-  end
-  local path = vim.fn.tempname()
-  vim.fn.system("mkfifo " .. vim.fn.shellescape(path))
-  if vim.fn.getftype(path) ~= "fifo" then
-    error("gin: could not make a named pipe at " .. path, 0)
-  end
-  return path
+---@param prompt string
+---@return string?
+function M.secret(prompt)
+  local answer = vim.fn.inputsecret(prompt)
+  return answer ~= "" and answer or nil
 end
 
----Write `content` to `path` byte for byte, as writefile() in binary mode
----takes lines.
----@param path string
----@param content string
-local function write_bytes(path, content)
-  vim.fn.writefile(vim.fn.split(content, "\n", 1), path, "b")
+---@return string?
+function M.tempname()
+  if vim.fn.has("win32") == 1 then
+    return nil
+  end
+  return vim.fn.tempname()
+end
+
+---@return integer
+function M.pid()
+  return vim.fn.getpid()
 end
 
 function M.answer(path, text)
-  write_bytes(path, text)
+  -- For reading as well: opened for writing alone, a named pipe whose
+  -- reader is gone would keep the editor waiting for another one.
+  local pipe = io.open(path, "r+")
+  if pipe then
+    pipe:write(text)
+    pipe:close()
+  end
 end
 
 -- Files are read and written with io rather than readfile() and
@@ -432,7 +436,7 @@ function M.finish(bufnr, filetype, title, editable, fresh, writable, modified)
     vim.fn.setbufvar(bufnr, "gin_title", title)
   end
   vim.fn.setbufvar(bufnr, "&buftype", (editable or writable) and "acwrite" or "nofile")
-  vim.fn.setbufvar(bufnr, "&bufhidden", editable and "hide" or "unload")
+  vim.fn.setbufvar(bufnr, "&bufhidden", "unload")
   vim.fn.setbufvar(bufnr, "&swapfile", 0)
   vim.fn.setbufvar(bufnr, "&modifiable", editable and 1 or 0)
   vim.fn.setbufvar(bufnr, "&modified", modified and 1 or 0)

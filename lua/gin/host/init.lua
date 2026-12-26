@@ -75,9 +75,14 @@
 ---@field replace_lines fun(bufnr: integer, first: integer, last: integer, lines: string[])
 ---Mark `bufnr` as written, as a :w that succeeded does.
 ---@field mark_saved fun(bufnr: integer)
----Make a named pipe and return its path.
----@field fifo fun(): string
----Write `text` to the named pipe at `path`, which a process is reading.
+---Ask for a line of text without showing it; nil when nothing was entered.
+---@field secret fun(prompt: string): string?
+---A path for temporary files, removed as the editor exits; nil where there
+---are no named pipes.
+---@field tempname fun(): string?
+---The process ID of the editor.
+---@field pid fun(): integer
+---Write `text` to the named pipe at `path`, never waiting for its reader.
 ---@field answer fun(path: string, text: string)
 ---What the file at `path` holds, or nil when there is none.
 ---@field read_file fun(path: string): string?

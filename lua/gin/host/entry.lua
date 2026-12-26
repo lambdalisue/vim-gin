@@ -123,6 +123,11 @@ function M.write_buffer(bufnr)
   report(require("gin.view").write, gin, host, bufnr)
 end
 
+---Give up what git still waits for (VimLeavePre): nobody is left to answer.
+function M.leave()
+  pcall(require("gin.bridge").leave, host)
+end
+
 ---Refresh every loaded gin:// buffer (User GinCommandPost).
 function M.reload_buffers()
   report(require("gin.view").reload, gin, host)

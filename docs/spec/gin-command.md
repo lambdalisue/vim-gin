@@ -31,7 +31,9 @@ An unknown option is reported as an error and git does not run. A `++`
 argument after the first git argument is passed to git like any other.
 
 `++wait`
-: Return only after git has finished, so that commands can be sequenced.
+: Return only after git has finished, so that commands can be sequenced. A
+  git that asks for an editor cannot finish before the user has answered, so
+  `:Gin` returns once the first file to edit is open.
 
 `:Gin` completes these options, and no arguments of git.
 
@@ -41,6 +43,11 @@ git runs in the worktree of the current buffer, falling back to the
 worktree of the current directory. A `:GinBuffer` buffer counts as being in
 the worktree it shows. Outside any worktree it runs in the current
 directory, so commands that need no repository, such as `git init`, work too.
+
+## What it asks
+
+A git that needs text from the user in the middle, such as the message of a
+commit, asks for it in the running editor; see `prompts.md`.
 
 ## What it shows
 

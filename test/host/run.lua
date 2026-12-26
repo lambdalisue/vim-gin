@@ -25,6 +25,7 @@ for _, name in ipairs({ "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE" }) do
   ex("unlet! $" .. name)
 end
 
+ex("filetype on")
 ex("let g:gin_lua = 1")
 ex("source plugin/gin_lua.vim")
 

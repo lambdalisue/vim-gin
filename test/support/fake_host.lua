@@ -377,16 +377,25 @@ function M.new(opts)
     host.contents[name] = new
   end
 
-  -- Files, by absolute path; the named pipes made, what was written to them
-  -- and the buffers wiped.
+  -- Files, by absolute path; what was written to each named pipe, and the
+  -- buffers wiped.
   host.fs = repositories
-  host.fifos = 0
   host.answered = {}
   host.wiped = {}
 
-  function host.fifo()
-    host.fifos = host.fifos + 1
-    return "/tmp/gin" .. host.fifos .. ".fifo"
+  function host.tempname()
+    return "/tmp/gin"
+  end
+
+  function host.pid()
+    return 1
+  end
+
+  -- What `secret` answers, in order; no answer is nothing entered.
+  host.secrets = {}
+
+  function host.secret()
+    return table.remove(host.secrets, 1)
   end
 
   function host.answer(path, text)

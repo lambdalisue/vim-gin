@@ -99,9 +99,14 @@ describe("gin.command.bare.run", function()
 
     it("hands over the lines of stderr as git prints them", function()
       local host = fake_host.new()
-      local function on_stderr() end
-      bare.run(host, { "fetch" }, { on_stderr = on_stderr })
-      assert.equal(on_stderr, host.runs[1].on_stderr)
+      local seen = {}
+      bare.run(host, { "fetch" }, {
+        on_stderr = function(line)
+          seen[#seen + 1] = line
+        end,
+      })
+      host.runs[1].on_stderr("From /a")
+      assert.same({ "From /a" }, seen)
     end)
   end)
 
