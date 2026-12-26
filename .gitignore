@@ -1,9 +1,4 @@
-/.tools
-.tool-versions
-.coverage
-.deps
-deno.lock
 /.envrc
-.direnv/
+/.direnv/
 result
 /.claude/worktrees/

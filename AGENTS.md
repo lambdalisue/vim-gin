@@ -2,12 +2,6 @@
 
 Work with Git repositories from Neovim and Vim.
 
-Two implementations live in this tree: the one on denops, which users run today,
-and the one in Lua that is to replace it. An editor runs one of them, chosen
-with `g:gin_lua`
-(`docs/adr/20261226-run-either-the-lua-or-the-denops-implementation-never-both.md`).
-Everything below is about the Lua one.
-
 ## How it is built
 
 - **Test first.** Red → green → refactor. Write the failing test before the code
@@ -50,24 +44,19 @@ Nix only sees files Git knows of, and jj tells Git of a new file only once its
 change has a child. In a checkout with new files, run `jj new` before entering
 the shell.
 
-The denops implementation keeps its own gate, which also formats the Markdown,
-YAML and JSON files outside `docs/`: `deno lint`, `deno fmt --check` and
-`deno task check`.
-
 ## Layout
 
-| Path                     | What lives there                                                                               |
-| ------------------------ | ---------------------------------------------------------------------------------------------- |
-| `lua/gin/`               | the core, editor-independent Lua                                                               |
-| `lua/gin/init.lua`       | the public Lua API; binds the core to the running editor's host                                |
-| `lua/gin/host/`          | the host layer: one implementation per editor                                                  |
-| `plugin/gin_lua.vim`     | the Ex commands, shared by both editors; the other files there are the denops implementation's |
-| `ftplugin/`, `autoload/` | Vim script helpers of both implementations                                                     |
-| `denops/`                | the denops implementation                                                                      |
-| `test/`                  | busted tests for the core, run on LuaJIT and PUC Lua                                           |
-| `test/host/`             | host tests, run inside Neovim and Vim by `test/host/run.lua`                                   |
-| `docs/`                  | concept, ADRs, specs of the Lua implementation                                                 |
-| `doc/`                   | the Vim help of the denops implementation                                                      |
+| Path                     | What lives there                                                |
+| ------------------------ | --------------------------------------------------------------- |
+| `lua/gin/`               | the core, editor-independent Lua                                |
+| `lua/gin/init.lua`       | the public Lua API; binds the core to the running editor's host |
+| `lua/gin/host/`          | the host layer: one implementation per editor                   |
+| `plugin/gin.vim`         | the Ex commands, shared by both editors                         |
+| `ftplugin/`, `autoload/` | Vim script helpers                                              |
+| `test/`                  | busted tests for the core, run on LuaJIT and PUC Lua            |
+| `test/host/`             | host tests, run inside Neovim and Vim by `test/host/run.lua`    |
+| `docs/`                  | concept, ADRs, specs                                            |
+| `doc/`                   | the Vim help                                                    |
 
 ## Language
 
@@ -101,7 +90,6 @@ Scoped Commits:
 | `adr`     | `docs/adr/`                                                           |
 | `spec`    | `docs/spec/`                                                          |
 | `tooling` | `justfile`, formatter, linter, type checker and test runner configs   |
-| `denops`  | `denops/` and the Vim script only it uses                             |
 | `ci`      | `.github/`                                                            |
 | `nix`     | `flake.nix`, `flake.lock`                                             |
 | `deps`    | dependency updates                                                    |

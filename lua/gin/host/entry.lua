@@ -1,4 +1,4 @@
--- What plugin/gin_lua.vim calls: hand the running editor's host and the public
+-- What plugin/gin.vim calls: hand the running editor's host and the public
 -- API to the core, and show a failure as an error message rather than a
 -- traceback.
 
@@ -73,6 +73,25 @@ end
 ---@param count integer
 function M.block(bufnr, forward, count)
   report(require("gin.view").move_block, host, bufnr, forward == 1, count)
+end
+
+---The file the vim-gin buffer named `name` shows, or `name` itself when it is
+---another buffer or shows no single file.
+---@param name string
+---@return string
+function M.shown_file(name)
+  local parsed = name:find("^gin://") and require("gin.bufname").parse(name) or nil
+  local path = require("gin.expand").shown(parsed)
+  return parsed and path and parsed.root .. "/" .. path or name
+end
+
+---The root of the worktree holding `path`, or of the current buffer or
+---directory when it is ""; "" outside any worktree.
+---@param path string
+---@return string
+function M.root(path)
+  local ok, root = pcall(gin.root, path ~= "" and path or nil)
+  return ok and root or ""
 end
 
 ---Free what is kept for a gin:// buffer being unloaded (BufUnload).

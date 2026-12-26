@@ -6,7 +6,7 @@ local git = require("gin.git")
 local M = {}
 
 -- The views showing one file, whose path is the last of their arguments.
-local FILES = { blame = true, edit = true, file = true, patch = true }
+local FILES = { blame = true, chaperon = true, edit = true, file = true, patch = true }
 
 ---The path of the one file a vim-gin buffer shows, nil when it shows none.
 ---@param parsed? gin.Bufname

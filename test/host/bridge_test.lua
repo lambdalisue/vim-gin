@@ -64,8 +64,8 @@ local function gives_up_with_editor(last)
   local dir = repository()
   local ended = dir .. "/ended"
   h.git(dir, "config", "alias.watched", "!git commit --allow-empty; : >" .. ended)
-  h.editor("let g:gin_lua = 1", {
-    "source " .. vim.fn.fnameescape(vim.fn.eval("g:gin_test_root")) .. "/plugin/gin_lua.vim",
+  h.editor("let g:gin_test = 1", {
+    "source " .. vim.fn.fnameescape(vim.fn.eval("g:gin_test_root")) .. "/plugin/gin.vim",
     "Gin ++wait watched",
     last,
   })
@@ -240,8 +240,8 @@ return {
       local hook = dir .. "/.git/hooks/commit-msg"
       h.write(hook, { "#!/bin/sh", "sleep 1" })
       host.set_executable(hook, true)
-      h.editor("let g:gin_lua = 1", {
-        "source " .. vim.fn.fnameescape(vim.fn.eval("g:gin_test_root")) .. "/plugin/gin_lua.vim",
+      h.editor("let g:gin_test = 1", {
+        "source " .. vim.fn.fnameescape(vim.fn.eval("g:gin_test_root")) .. "/plugin/gin.vim",
         "Gin ++wait commit --allow-empty",
         "call setline(1, 'second')",
         "write",

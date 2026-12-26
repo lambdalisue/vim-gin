@@ -1,251 +1,290 @@
-*gin.txt*					Gin makes you drunk with Git
+*gin.txt*	Work with Git repositories from Neovim and Vim
 
 Author:  Alisue <lambdalisue@gmail.com>
 License: MIT License (See LICENSE)
 
-
 =============================================================================
-CONTENTS					*gin-contents*
+CONTENTS						*gin-contents*
 
 INTRODUCTION			|gin-introduction|
 REQUIREMENTS			|gin-requirements|
-USAGE				|gin-usage|
-  ACTION			  |gin-action|
-  PROXY				  |gin-proxy|
-INTERFACE			|gin-interface|
-  COMMANDS			  |gin-commands|
-  VARIABLES			  |gin-variables|
-  FUNCTIONS			  |gin-functions|
-  COMPONENTS			  |gin-components|
-  MAPPINGS			  |gin-mappings|
-  ACTIONS			  |gin-actions|
-  AUTOCMDS			  |gin-autocmds|
-
-
-=============================================================================
-INTRODUCTION					*gin-introduction*
-
-Gin ( *vim-gin* ) is a plugin to handle git repository from Vim/Neovim.
-
-
-=============================================================================
-REQUIREMENTS					*gin-requirements*
-
-Gin is written in denops so users need to install denops.vim
-
-denops.vim~
-	An ecosystem for writing Vim/Neovim plugin in Deno.
-	https://github.com/vim-denops/denops.vim
-
+MIGRATION FROM DENOPS		|gin-migration|
+COMMANDS			|gin-commands|
+VIEWS				|gin-views|
+  ACTIONS			|gin-actions|
+  KEY MAPPINGS			|gin-mappings|
+  SELECTION			|gin-selection|
+  REWRITING COMMITS		|gin-rewrite|
+  A PAUSED OPERATION		|gin-paused|
+  THREE PANES			|gin-panes|
+  WHAT ASKS FIRST		|gin-confirm|
+  DETAIL PANEL			|gin-detail|
+WHAT GIT ASKS			|gin-prompts|
+HIGHLIGHT			|gin-highlight|
+VARIABLES			|gin-variables|
+GLYPHS				|gin-glyphs|
+COMPONENTS			|gin-components|
+FUNCTIONS			|gin-functions|
+EVENTS				|gin-events|
+LUA API				|gin-lua|
 
 =============================================================================
-USAGE						*gin-usage*
+INTRODUCTION						*gin-introduction* *vim-gin*
 
------------------------------------------------------------------------------
-ACTION						*gin-action*
+vim-gin runs git, shows what git prints in buffers, and lets you act on the
+lines of those buffers.
 
-Action is a special mapping that is defined on a gin buffer and is looked like:
+	:Gin commit
+	:GinStatus
+	:GinLog --graph --oneline --all
 
-	<Plug>(gin-action-{name})
-
-where {name} is a name of the action.
-
-						*gin-action-mapping*
-Gin defines the following mappings for actions:
-
-	"?"	List mappings/actions available
-	"a"	Open a prompt to input action to execute
-	"."	Repeat previous action which has executed from a prompt
-
-See |gin-actions| for details.
-
------------------------------------------------------------------------------
-PROXY						*gin-proxy*
-
-Gin proxies prompts and editors used by git commands to running Vim by
-overriding "GIT_ASKPASS" and "GIT_EDITOR" environment variables.
-This means that whether you invoke "git commit" via the "Gin" command or via
-the Vim |terminal|, a new buffer will be opened instead of Vim being launched
-nested.
-
-This feature is almost equivalent to askpass.vim and/or guise.vim, but
-simplified to focus on git.
-
-askpass.vim~
-	https://github.com/lambdalisue/askpass.vim
-
-guise.vim~
-	https://github.com/lambdalisue/guise.vim
-
-It can live together with the plugins mentioned above because the environment
-variable names used are different.
-
-It asks if users want to apply or cancel changes when |:quit| command is
-invoked. Answer "yes" to apply changes and others to cancel changes. Or use
-:Accept or :Cancel buffer local command to directly apply or cancel changes.
-
-Note that this :Accept and :Cancel command are aliased to |:wq| and |:cq| 
-respectively for "gitcommit" and "gitrebase" filetype buffers so that users
-can use the same keybindings even they invoke "git commit" or "git rebase -i"
-outside of Vim.
-
-Use |g:gin_proxy_apply_without_confirm| to apply changes without asking.
-
-Use |g:gin_proxy_editor_opener| to specify the opener command to open the
-buffer.
-
-Use |g:gin_proxy_disable_askpass| and/or |g:gin_proxy_disable_editor| to
-disable this proxy feature.
-
-Use |g:gin_proxy_disable_accept_and_cancel_aliases| to disable the accept and
-cancel aliases in "gitcommit" and "gitrebase" filetype buffers.
-
+The text of a view is what git prints, in git's own colors and in your own
+formats. Its lines lead somewhere: <CR> goes to what a line is about, and
+`a` asks for anything else that can be done there.
 
 =============================================================================
-INTERFACE					*gin-interface*
+REQUIREMENTS						*gin-requirements*
 
------------------------------------------------------------------------------
-COMMANDS					*gin-commands*
+- Git on $PATH.
+- Neovim 0.10 or later, or Vim 9.0.0067 or later built with |+lua|.
+- A system with named pipes, for git to ask the editor (|gin-prompts|).
+  Windows is not supported.
+
+The views draw with Nerd Font icons unless told otherwise; see |gin-glyphs|.
+
+=============================================================================
+MIGRATION FROM DENOPS					*gin-migration*
+
+vim-gin was written on denops.vim until this version. Deno and denops.vim are
+not needed any more. The commands kept their names; what they open, and the
+keys there, changed.
+
+Keys that mean something else now ~
+
+	view	key		was			is
+	status	dd		show the diff		discard the changes
+							(always asks first)
+	status	<CR>		open the file		show the diff; <S-CR>
+							or gf opens the file
+	branch	<CR>		switch			show the log; i switches
+
+Keys that are gone ~
+
+	status	<<		stage			x, or the action stage
+	status	>>		unstage			x, or the action unstage
+	status	==		stash			the action stash
+	status	pp		patch			gS
+	status	!!		chaperon		gS on a file in conflict
+	diff	g<CR>		jump to the old side	the action jump:old
+	diff	<C-g><CR>	jump to the new side	the action jump:new
+	blame	<C-o> <C-i>	older, newer commit	gp, or <S-CR>, goes
+							back; <C-o> is Vim's
+
+Commands ~
+
+- |:GinPatch| shows HEAD on the left, the index in the middle and the
+  worktree on the right. |:w| in the middle stages and closes.
+- |:GinChaperon| shows OURS on the left and THEIRS on the right, the other way
+  round than before, and has no supplementary windows.
+- |:GinBlame| is one buffer with what git blame tells before each line,
+  rather than three windows.
+- |:GinEdit| without an argument edits the current file as it is staged.
+- `%` and quotes: arguments are split as a shell does (|gin-arguments|), and
+  `|` does not end a command. Write `:execute 'Gin ++wait add .' | Gin commit`
+  to put two on a line.
+- Flags are not checked against a list: whatever git takes is passed on.
+  A file after a view command needs what git needs: `:GinLog -- %`.
+
+Options that are gone ~
+
+	++emojify		Nothing takes its place.
+	++diffjump		Use |:GinShow| or |:GinDiff|, which always lead
+	++difffold		to the files and fold them. `git log -p` is
+				read by |:GinLog|.
+	++enc ++encoding	Nothing takes its place: buffers are read as
+	++ff ++fileformat	UTF-8, and line ends are kept as they are.
+	++no-head ++no-worktree ++no-ours ++no-theirs
+				The panes always come as three.
+
+Variables that are gone ~
+
+	g:gin_proxy_...		See the next section.
+	g:gin_difffold_prefixes g:gin_chaperon_supplement_...
+
+Editor and password prompts ~
+
+- |:w| accepts what git asks to edit, and leaving in any other way gives it
+  up, without a question. `:Apply`, `:Accept` and `:Cancel` are gone.
+  |ZZ| and |:x| write only a changed buffer; use |:wq| to accept a message
+  as git offers it.
+- The buffer opens in a split at the bottom.
+- Only a git run by vim-gin asks the running editor. For one run in a
+  |terminal|, install vim-guise: https://github.com/lambdalisue/vim-guise
+
+Buffer names ~
+
+Every buffer is named `gin://{worktree};view={view}#{arguments}`. The
+schemes `ginstatus://`, `ginlog://`, `gindiff://` and the like are gone: an
+autocmd on them is one on the filetypes `gin-status`, `gin-log`, `gin-diff`
+now. A session that holds the old names cannot restore them.
+
+Action names ~
+
+`<Plug>(gin-action-{name})`, |<Plug>(gin-action-choice)| and the rest work as
+before, but many names changed: `?` in a view lists those there are. Some
+used often:
+
+	was			is
+	add			stage
+	edit, edit:cached	file, edit:index
+	diff:smart		diff
+	chaperon		patch, on a file in conflict
+	restore, restore:staged	discard:worktree, unstage
+	fixup:instant-fixup	fixup:staged
+	new, move		branch:new, rename
+	delete:force		delete, which asks when not merged
+
+Staying on denops ~
+
+On Windows, or to keep the old behaviour, pin the last version that runs on
+denops in your plugin manager; the release notes name its tag.
+
+=============================================================================
+COMMANDS						*gin-commands*
+
+							*gin-arguments*
+Arguments are split the way a POSIX shell splits them, so a command copied
+from a terminal means the same here: white space separates them, single
+quotes take everything literally, double quotes everything but an escaped
+`"` or `\`, and outside quotes a backslash escapes the next character. `|`
+does not end the command, so a format such as `%h|%s` reaches git intact. No
+variable, glob or `~` is expanded.
+
+							*gin-%*
+A bare `%` stands for the file of the current buffer, relative to the root of
+its worktree; in a view that shows one file, such as |:GinBlame|, for that
+file.
+
+							*gin-worktree*
+Every command runs git in the worktree of the current buffer, falling back to
+the worktree of the current directory, or, outside any worktree, in the
+current directory itself.
+
+							*gin-commands-options*
+Options that start with `++` belong to vim-gin and come before the arguments
+of git. Every command below but |:GinCd| takes
+
+	++worktree={dir}	Run in the worktree that holds {dir}.
+
+and those that open one buffer take
+
+	++opener={opener}	Open the buffer with {opener} (`split`,
+				`vsplit`, `tabedit`, ...) instead of
+				|:edit|. Modifiers such as |:botright| apply
+				as well.
+
+The commands that show what git prints also take
+
+	++monochrome		Ask git for output without colors.
+	++filetype={filetype}	Set the filetype of the buffer.
+
+A buffer opens at once and fills when git answers. Opening one that is open
+already switches to it; with [!] it reads git again first, as |:edit| does.
 
 							*:Gin*
-:Gin [{++option}...] {command} [{args}]
-	Call a git raw {command} with {args} arguments asynchronously and echo
-	the results.
+:Gin [++option...] [{args}]
+	Run `git {args}` and echo what it printed, in |hl-ErrorMsg| when it
+	fails. git runs in the background, and |GinCommandPost| fires once it
+	has finished. What git asks for is asked here (|gin-prompts|).
 
-	The following options are valid as {++option}:
-
-	++wait
-		Call the {command} synchronously instead of asynchronously.
-		It should be used when command execution need to be
-		sequential. For example
->
-		:Gin ++wait add . | Gin commit
-<
-	See |gin-commands-options| for common {++option}.
+	++wait		Return only after git has finished, or has opened a
+			file to edit.
 
 							*:GinBuffer*
-:GinBuffer[!] [{++option}...] {command} [{args}]
-	Call a git raw {command} with {args} arguments asynchronously and open
-	a "gin" buffer to show the results. Note that it shows error results
-	in the buffer as well.
+:GinBuffer[!] [++option...] [{args}]
+	Open a buffer showing what `git {args}` prints.
 
-	The following options are valid as {++option}:
+	++processor={command}	Show what {command} makes of the output
+				instead, such as `delta`.
 
-	++monochrome
-		Displays the result in black and white without coloring.
-		Use this option when the resulting data is large and coloring
-		may cause performance problems.
-	
-	++emojify
-		Replace all ":emoji:" with emoji characters.
+							*:GinStatus*
+:GinStatus[!] [++option...] [{args}]
+	`git status --short --branch`. Before each file stands a box telling
+	how much of its change the next commit takes: all, some or none.
 
-	++diffjump[={commitish}]
-		Enable diff jump functionality for buffers that contain git
-		diff output (e.g., "git show", "git log -p"). When enabled,
-		diff jump mappings become available in the buffer.
-		If {commitish} is specified, it will be used as the target
-		commit. If omitted, defaults to "HEAD".
-		See |<Plug>(gin-diffjump-smart)| for available mappings.
-		For example:
->
-		:GinBuffer ++diffjump show HEAD
-		:GinBuffer ++diffjump=abc123 show abc123
-		:GinBuffer ++diffjump log -p -1
-<
-	++difffold
-		Enable automatic folding for file sections in unified diff
-		output. Each file in the diff will be folded separately,
-		making it easier to navigate large diffs with multiple files.
-		For example:
->
-		:GinBuffer ++difffold show HEAD
-		:GinBuffer ++diffjump ++difffold log -p -1
-<
-	++filetype={filetype}
-		Specifies the filetype to set for the buffer. Defaults to
-		"gin-buffer". This is useful when you want specific ftplugin
-		behavior for certain commands.
+							*:GinDiff*
+:GinDiff[!] [++option...] [{args}]
+	`git diff`, each file a fold, left open. It takes ++processor too,
+	but nothing is promised of what the lines of its output lead to.
 
-	++processor={processor}
-		Specifies the processor program that will process the result.
-		The result is passed to the processor via stdin and the
-		processor's output is used as the result. For example
->
-		:GinBuffer ++processor=delta blame README.md
-<
-	See |gin-commands-options| for common {++option}.
+							*:GinEdit*
+:GinEdit[!] [++option...] [{commit}] [{path}]
+	Open the file {path}, by default that of the current buffer, as it is
+	staged; |:w| stages what the buffer holds and leaves the file of the
+	worktree alone. With {commit}, open it as it is there, read-only.
 
-	Use a bang (!) to forcibly open a buffer.
+							*:GinPatch*
+:GinPatch [++worktree={dir}] [{commit}] [{path}]
+	Choose what of {path}, by default the file of the current buffer, to
+	stage, between how it is in {commit}, by default HEAD, and the file
+	itself. See |gin-panes|.
+
+							*:GinChaperon*
+:GinChaperon [++worktree={dir}] [{path}]
+	Resolve the conflicts of {path}, by default the file of the current
+	buffer, between its two sides. See |gin-panes|.
+
+							*:GinLog*
+:GinLog[!] [++option...] [{args}]
+	`git log`, in the format the arguments or `format.pretty` name.
+
+							*:GinShow*
+:GinShow[!] [++option...] [{args}]
+	`git show`.
+
+							*:GinReflog*
+:GinReflog[!] [++option...] [{args}]
+	`git reflog show`.
+
+							*:GinBlame*
+:GinBlame[!] [++option...] [{flags}] [{commit}] [[--] {path}]
+	The file {path}, by default that of the current buffer, as it is in
+	{commit}, or in the worktree, highlighted as the file is. What
+	`git blame {flags}` prints before each line is shown there as virtual
+	text, so searching and yanking find the file alone.
 
 							*:GinBranch*
-:GinBranch[!] [{++option}...] [{flags}] [-- {pattern}...]
-	Open a "gin-branch" buffer to show a branch list. If {pattern} is
-	given, it is used as a shell wildcard to restrict the output to
-	matching branches. If multiple patterns are given, a branch is shown
-	if it matches any of the patterns.
+:GinBranch[!] [++option...] [{args}]
+	`git branch --list`.
 
-	See |gin-commands-options| for common {++option}.
+							*:GinTag*
+:GinTag[!] [++option...] [{args}]
+	`git tag --list`.
 
-	The following flags are valid as {flags}:
+							*:GinStash*
+:GinStash[!] [++option...] [{args}]
+	`git stash list`.
 
-	-a, --all
-	-r, --remotes
-	-i, --ignore-case
-	--abbrev={n}
-	--no-abbrev
-		
-	See ":man git-branch(1)" for detail about each {flags}.
-
-	Several default mappings are defined in the buffer. Use "help" action
-	to see mappings or disable by |g:gin_branch_disable_default_mappings|.
-
-	Users can specify default and/or persistemt arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
+							*:GinWorktree*
+:GinWorktree[!] [++option...] [{args}]
+	`git worktree list`.
 
 							*:GinBrowse*
-:[range]GinBrowse [{++option}...] [{flags}] [{commitish}] [{path}]
-	Open a system browser to visit the hosting service webpage of the
-	repository. If no {commitish} is given, it defaults to HEAD. If no
-	{path} is given, it defaults to the current buffer or the current
-	working directory if the current buffer is not a file.
+:[range]GinBrowse [++option...] [{flags}] [{commit}] [{path}]
+	Open the page of the hosting service for {path} in the browser of the
+	system: by default the file of the current buffer, or the current
+	directory where it shows none, on the lines of [range]. GitHub,
+	GitLab and Bitbucket are known; see |g:gin_browse_aliases|.
 
-	The following options are valid as {++option}:
+	++repository		The top directory rather than a file.
+	++yank[={register}]	Yank the address too.
 
-	++repository
-		Open the repository page instead of the blob or commit page.
-		If this option is given, {path} is ignored.
-
-	++yank={regname}
-		Yank the URL to the clipboard.
-		{regname} is optional and defaults to |v:register|.
-		If non-empty string is given, the value is passed to the
-		{regname} argument of |setreg()|.
-
-	See |gin-commands-options| for common {++option}.
-
-	The following flags are valid as {flags}:
-
-	--commit
-	--home
-	-n, --no-browser
-	--permalink
-	--pr
-	--remote={REMOTE}
-
-	It uses "git-browse" command as a module internally so see usage of
-	that for detail about each {flags}.
-	
-	https://jsr.io/@lambdalisue/git-browse
-
-	See |g:gin_browse_aliases| to define aliases of REMOTE to support
-	arbitrary domain (e.g. GitHub Enterprise).
-
-	Users can specify default and/or persistemt arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
+	--home			The page of the repository.
+	--commit		The page of the commit.
+	--pr			The page of the pull request it came with.
+	--permalink		Name the commit rather than the branch.
+	--remote={name}		The remote to go to.
+	-n, --no-browser	Echo the address without opening it.
 
 							*:GinCd*
 							*:GinLcd*
@@ -253,872 +292,679 @@ COMMANDS					*gin-commands*
 :GinCd
 :GinLcd
 :GinTcd
-	Change the current working directory to the git's repository root
-	directory. Commands call |cd|, |lcd|, and |tcd| respectively.
-	
-							*:GinChaperon*
-:GinChaperon[!] [++{option}...] [{path}]
-	Open three main buffers (THEIRS, WORKTREE, and OURS) and three
-	supplemental buffers to solve conflicts on {path}. If no {path} is
-	specified, the default value is the current buffer.
-
-	The following options are valid as {++option}:
-
-	++no-theirs
-		Do NOT open THEIRS buffer.
-	
-	++no-ours
-		Do NOT open OURS buffer.
-
-	See |gin-commands-options| for common {++option}.
-
-	Users can use the following mappings in each buffers or disable
-	default mappings by |g:gin_chaperon_disable_default_mappings|.
-
-	THEIRS~
-	|<Plug>(gin-diffput)|		Assigned to "dp" in default.
-
-	WORKTREE~
-	|<Plug>(gin-diffget)|		Assigned to "do" in default.
-	|<Plug>(gin-diffget-l)|		Assigned to "dol" in default.
-	|<Plug>(gin-diffget-r)|		Assigned to "dor" in default.
-
-	OURS~
-	|<Plug>(gin-diffget)|		Assigned to "do" in default.
-
-	Users can specify default and/or persistemt arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-	Use |g:gin_chaperon_supplement_disable| to disable supplemental
-	buffers.
-
-	Use |g:gin_chaperon_supplement_height| to regulate the height of
-	supplemental buffers.
-
-							*:GinDiff*
-:GinDiff[!] [{++option}...] [{flags}] [{commitish}] [-- {path}...]
-	Open a "gin-diff" buffer to show changes between the working tree and
-	the index or a tree, changes between the index and a tree, changes
-	between two trees.
-
-	The following options are valid as {++option}:
-
-	++processor={processor}
-		Specifies the processor program that will process the result.
-		The result is passed to the processor via stdin and the
-		processor's output is used as the result. For example
->
-		:GinDiff ++processor=diff-highlight HEAD %
-<
-	See |gin-commands-options| for common {++option}.
-
-	The following flags are valid as {flags}:
-
-	--cached
-	--renames/--no-renames
-	--diff-filter={filter}
-	-R
-	--ignore-cr-at-eol
-	--ignore-space-at-eol
-	--ignore-space-change/-b
-	--ignore-all-space/-w
-	--ignore-blank-lines
-	--ignore-matching-lines={regex}/-I={regex}
-	--ignore-submodules[=none/untracked/dirty/all]
-		
-	See ":man git-diff(1)" for detail about each {flags}.
-
-	Users can use the following mappings in each buffers or disable
-	default mappings by |g:gin_diff_disable_default_mappings|.
-
-	|<Plug>(gin-diffjump-smart)|	Assigned to "<CR>" in default.
-	|<Plug>(gin-diffjump-old)|	Assigned to "g<CR>" in default.
-	|<Plug>(gin-diffjump-new)|	Assigned to "<C-g><CR>" in default.
-
-	Users can specify default and/or persistemt arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*:GinEdit*
-:GinEdit[!] [{++option}...] [{commitish}] {path}
-	Open a "gin-edit" buffer to show a corresponding content of {path} in
-	the index or the commitish.
-	If no {commitish} is specified, it opens a buffer that shows content
-	in INDEX. The buffer is modifiable and write the buffer to apply 
-	changes on INDEX.
-	If {commitish} is specified, it opens a buffer that shows content
-	in the {commitish}. The buffer is not modifiable.
-
-	See |gin-commands-options| for common {++option}.
-
-	Users can specify default arguments by |g:gin_edit_default_args|.
-	See |gin-commands-default-args| for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*:GinLog*
-:GinLog[!] [{++option}...] [{commitish}] [-- {pathspec}...]
-	Open a "gin-log" buffer to show a git log.
-	
-	The following options are valid as {++option}:
-
-	++emojify
-		Replace all ":emoji:" with emoji characters.
-
-	See |gin-commands-options| for common {++option}.
-		
-	See ":man git-log(1)" for {flags}.
-
-	Several default mappings are defined in the buffer. Use "help" action
-	to see mappings or disable by |g:gin_log_disable_default_mappings|.
-
-	Users can specify default and/or persistemt arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*:GinReflog*
-:GinReflog[!] [{++option}...] [{flags}] [{ref}]
-	Open a "gin-reflog" buffer to show a git reflog.
-
-	The following options are valid as {++option}:
-
-	++emojify
-		Replace all ":emoji:" with emoji characters.
-
-	See |gin-commands-options| for common {++option}.
-
-	See ":man git-reflog(1)" for detail about each {flags}.
-
-	The optional {ref} argument specifies which ref to show the reflog
-	for. If omitted, HEAD is used by default.
-
-	Several default mappings are defined in the buffer. Use "help" action
-	to see mappings or disable by |g:gin_reflog_disable_default_mappings|.
-
-	Users can specify default and/or persistent arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*:GinStash*
-:GinStash[!] [{++option}...] [{flags}]
-	Open a "gin-stash" buffer to show a stash list.
-
-	The following options are valid as {++option}:
-
-	++emojify
-		Replace all ":emoji:" with emoji characters.
-
-	See |gin-commands-options| for common {++option}.
-
-	See ":man git-stash(1)" for detail about each {flags}.
-
-	Several default mappings are defined in the buffer. Use "help" action
-	to see mappings or disable by |g:gin_stash_disable_default_mappings|.
-
-	Users can specify default and/or persistemt arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*:GinTag*
-:GinTag[!] [{++option}...] [{flags}] [{pattern}...]
-	Open a "gin-tag" buffer to show a tag list.
-
-	The following options are valid as {++option}:
-
-	++emojify
-		Replace all ":emoji:" with emoji characters.
-
-	See |gin-commands-options| for common {++option}.
-
-	See ":man git-tag(1)" for detail about each {flags}.
-
-	The optional {pattern} arguments are shell wildcard patterns. If
-	given, only tags matching the patterns are shown.
-
-	Several default mappings are defined in the buffer. Use "help" action
-	to see mappings or disable by |g:gin_tag_disable_default_mappings|.
-
-	Users can specify default and/or persistent arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*:GinPatch*
-:GinPatch[!] [{++option}...] [{path}]
-	Open three buffers (HEAD, INDEX, and WORKTREE) to patch changes of
-	{path}. If no {path} is specified, the default value is the current
-	buffer.
-
-	The following options are valid as {++option}:
-
-	++no-head
-		Do NOT open HEAD buffer.
-	
-	++no-worktree
-		Do NOT open WORKTREE buffer.
-
-	See |gin-commands-options| for common {++option}.
-
-	Users can use the following mappings in each buffers or disable
-	default mappings by |g:gin_patch_disable_default_mappings|.
-
-	HEAD~
-	|<Plug>(gin-diffput)|		Assigned to "dp" in default.
-
-	INDEX~
-	|<Plug>(gin-diffput)|		Assigned to "dp" in default.
-	|<Plug>(gin-diffget)|		Assigned to "do" in default.
-	|<Plug>(gin-diffget-l)|		Assigned to "dol" in default.
-	|<Plug>(gin-diffget-r)|		Assigned to "dor" in default.
-
-	WORKTREE~
-	|<Plug>(gin-diffput)|		Assigned to "dp" in default.
-	|<Plug>(gin-diffget)|		Assigned to "do" in default.
-
-	Users can specify default and/or persistemt arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*:GinStatus*
-:GinStatus[!] [{++option}...] [{flags}] [-- {pathspec}...]
-	Open a "gin-status" buffer to show a status.
-
-	See |gin-commands-options| for common {++option}.
-
-	The following flags are valid as {flags}:
-
-	-u[=no/normal/all], --untracked-files[=no/normal/all]
-	--ignore-submodules[=none/untracked/dirty/all]
-	--ignored[=traditional/no/matching]
-	--renames/--no-renames
-	--find-renames[={n}]
-		
-	See ":man git-status(1)" for detail about each {flags}.
-
-	Several default mappings are defined in the buffer. Use "help" action
-	to see mappings or disable by |g:gin_status_disable_default_mappings|.
-
-	Users can specify default and/or persistemt arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*:GinBlame*
-:GinBlame[!] [{++option}...] [{commitish}] {path}
-	Open a 3-window blame view showing:
-	- Top (10 lines): Commit details for the line under cursor
-	- Bottom-left (60 cols): Line numbers and commit info (ginblamenav)
-	- Bottom-right: File content with commit dividers (ginblame)
-
-	The three windows are synchronized with scrollbind and cursorbind.
-	Moving the cursor in any window updates all windows and the commit
-	detail view.
-
-	The following options are valid as {++option}:
-
-	++emojify
-		Convert :emoji-name: in commit messages to emoji characters.
->
-		:GinBlame ++emojify HEAD README.md
-<
-	See |gin-commands-options| for common {++option}.
-
-	If {commitish} is specified, shows blame for that commit (e.g., HEAD~3).
-	Otherwise, shows blame for HEAD.
-
-	Several default mappings are defined in both ginblame and ginblamenav
-	buffers:
-
-	<CR>		Jump to the commit under cursor. If already viewing that
-			commit, jump to its parent commit. Tracks file renames
-			automatically using git blame's "previous" information.
-
-	<C-O>		Navigate to older commit in history. Restores exact
-			cursor position from when you were last at that commit.
-
-	<C-I>		Navigate to newer commit in history.
-
-	Users can disable default mappings with:
->
-	let g:gin_blame_disable_default_mappings = 1
-<
-	And use Plug mappings instead:
-
-	<Plug>(gin-blame-switch-commit)		Switch to commit under cursor
-	<Plug>(gin-blame-navigate-older)	Navigate to older commit
-	<Plug>(gin-blame-navigate-newer)	Navigate to newer commit
-
-	The blame view uses a compound filetype (e.g., "typescript.gin-blame")
-	so syntax highlighting works while gin-blame specific features are
-	available.
-
-	Users can specify default and/or persistent arguments of the command.
-	See |gin-commands-default-args| and/or |gin-commands-persistent-args|
-	for detail.
-
-	Use a bang (!) to forcibly open a buffer.
-
-							*gin-commands-options*
-Gin supports several options starts with double plus signs (++) as:
-
-++worktree={worktree}
-	Specify a particular git working tree. 
-							*gin-worktree*
-	If this option is not specified, gin will find the one from the 
-	current buffer or the current working directory. It tries to find a
-	git working tree from
-
-	1. A target working tree of gin associated buffers (e.g. gindiff://)
-	2. A parent directory of a symlink resolved path of the current buffer
-	3. A parent directory of a path of the current buffer
-	4. A current working directory
->
-	:GinStatus ++worktree=/home/john/project\ A
-<
-++opener={opener}
-	Specify a command to open the buffer. This option is only available on
-	Gin commands that open buffer(s).
->
-	:GinEdit ++opener=botright\ vsplit README.md
-<
-++enc={encoding}/++encoding={encoding}
-	Specify 'fileencoding' option of the buffer. This option is only
-	available on Gin commands that open buffer(s).
->
-	:GinEdit ++enc=sjis README.md
-<
-++ff={fileformat}/++fileformat={fileformat}
-	Specify 'fileformat' option of the buffer. This option is only
-	available on Gin commands that open buffer(s).
->
-	:GinDiff ++ff=mac README.md
-<
-							*gin-commands-silent*
-Gin has limited support for |:silent| or |:silent!| modifiers to suppress
-messages during command execution. Unlike normal Vim commands, only the silent
-or silent! directly assigned to the command is affected. See the behavior
-example for details.
->
-	" Messages are suppressed
-	:silent Gin status
-
-	" Error messages are suppressed
-	:silent! GinEdit HEAD README.md
-
-	" No messages are suppressed
-	:silent execute 'Gin status'
-	:silent! execute 'GinEdit HEAD README.md'
-<
-							*gin-commands-file*
-Users can get a proper git path of gin's file like buffer with
-|gin#util#expand()| function. This function is used internally to resolve "%"
-applied to Gin command so users can switch between gin's file like buffers
-like
->
-	" Open gin-edit buffer
-	:GinEdit --cached %
-
-	" Switch to gin-log buffer
-	:GinLog -- %
-
-	" Switch to gin-diff buffer
-	:GinDiff -- %
-<
-Users can define "GinLocal" buffer local command on those buffers like
->
-	function! s:define_gin_local() abort
-	  command! -buffer -bar GinLocal execute 'edit' gin#util#expand('%')
-	endfunction
-
-	augroup my-gin-local
-	  autocmd BufReadCmd ginedit://* call s:define_gin_local()
-	  autocmd BufReadCmd gindiff://* call s:define_gin_local()
-	  autocmd BufReadCmd ginlog://* call s:define_gin_local()
-	augroup END
-<
-							*gin-buffer-names*
-Gin buffers use special buffer names. They are generated internally with
-denops' bufname formatter and generally look like:
->
-	{scheme}://{worktree};{param}={value};{flag}=#{fragment}
-<
-{worktree} is an absolute path to a git working tree. Parameters are separated
-with ";" and URL-escaped by the formatter. Boolean-like parameters are stored
-as empty values. The fragment part after "#" stores command-specific data such
-as paths or raw git arguments.
-
-These names are primarily an internal representation, but users may match the
-scheme part in autocmds or inspect the name when integrating with gin buffers.
-Use |gin#util#expand()| instead of parsing buffer names when you need the first
-file path represented by a gin file-like buffer.
-
-The following schemes are used:
-
-						*gin-buffer-name-gin*
-gin://{worktree};{params}#{args}$
-	Used by |:GinBuffer|. The fragment is the raw git command arguments
-	joined with spaces and terminated with "$". Parameters include:
-	"processor", "monochrome", "emojify", "diffjump", "difffold", and
-	"filetype".
-
-						*gin-buffer-name-ginbranch*
-ginbranch://{worktree};{flags}#{patterns}$
-	Used by |:GinBranch|. Parameters are git-branch flags. The fragment is
-	the space-joined branch patterns terminated with "$".
-
-						*gin-buffer-name-gindiff*
-gindiff://{worktree};{flags};commitish={commitish};processor={processor}#{paths}
-	Used by |:GinDiff|. Parameters are git-diff flags plus "commitish" and
-	"processor". The fragment is a JSON array of paths relative to
-	{worktree}.
-
-						*gin-buffer-name-ginedit*
-ginedit://{worktree};commitish={commitish}#{path}
-	Used by |:GinEdit| and by commands that need a file-like view of a git
-	object. The fragment is a path relative to {worktree}. With
-	"commitish", the buffer shows the file content at that revision.
-	Without "commitish", the buffer represents the index entry for the
-	path, that is, the staged version. For example, |:GinPatch| uses this
-	form as the center INDEX pane, while the WORKTREE pane is a normal file
-	buffer.
-
-						*gin-buffer-name-ginlog*
-ginlog://{worktree};{flags};commitish={commitish};emojify=#{paths}
-	Used by |:GinLog|. Parameters are git-log flags plus "commitish" and
-	"emojify". The fragment is a JSON array of paths relative to
-	{worktree}.
-
-						*gin-buffer-name-ginreflog*
-ginreflog://{worktree};{flags};ref={ref};emojify=
-	Used by |:GinReflog|. Parameters are git-reflog flags plus "ref" and
-	"emojify".
-
-						*gin-buffer-name-ginstash*
-ginstash://{worktree};{flags};emojify=
-	Used by |:GinStash|. Parameters are git-stash-list flags plus
-	"emojify".
-
-						*gin-buffer-name-ginstatus*
-ginstatus://{worktree};{flags}#{pathspecs}$
-	Used by |:GinStatus|. Parameters are git-status flags. The
-	"untracked-files" parameter is added by default. The fragment is a JSON
-	array of pathspecs followed by the "$" terminator. The terminator is
-	not part of the JSON array.
-
-						*gin-buffer-name-gintag*
-gintag://{worktree};{flags};emojify=#{patterns}$
-	Used by |:GinTag|. Parameters are git-tag flags plus "emojify". The
-	fragment is the space-joined tag patterns terminated with "$".
-
-						*gin-buffer-name-ginblame*
-ginblame://{worktree};commitish={commitish};emojify=#{path}
-ginblamenav://{worktree};commitish={commitish};emojify=#{path}
-ginblamedetail://{worktree};commitish={commitish};emojify=#{path}
-	Used by |:GinBlame|. The fragment is a path relative to {worktree}.
-	"ginblame" is the file-content buffer, "ginblamenav" is the navigation
-	buffer, and "ginblamedetail" is the internal commit-detail buffer.
+	Change the current directory to the root of the worktree, as |:cd|,
+	|:lcd| and |:tcd| do.
 
 						*gin-commands-default-args*
-Users can specify default arguments that is used when no arguments are given
-for each Gin commands by variable like "g:gin_{command}_default_args".
-For example, to specify default arguments for |:GinLog|, use
-"g:gin_log_default_args" variable like
->
-	let g:gin_log_default_args = ['--graph', '--decorate']
-<
 						*gin-commands-persistent-args*
-Users can specify persistent arguments that is always prepended to arguments
-of each Gin commands by variable like "g:gin_{command}_persistent_args".
-For example, to specify persistent arguments for |:GinLog|, use
-"g:gin_log_persistent_args" variable like
->
-	let g:gin_log_persistent_args = ['++emojify']
+g:gin_{command}_default_args lists the arguments a view command or
+|:GinBrowse| gets when it is given none, and g:gin_{command}_persistent_args
+those put before whatever it is given; {command} is its name without "Gin", in
+lower case:
+>vim
+	let g:gin_log_default_args = ['--graph', '--oneline', '-n100']
+	let g:gin_status_persistent_args = ['++opener=botright split']
 <
+=============================================================================
+VIEWS							*gin-views*
+
+The buffers of the commands other than |:GinBuffer| are views: their lines
+know what they stand for. A view reads git again after every |:Gin| or
+|gin.command()|, and on entering it, or when the editor regains focus, if the
+repository changed meanwhile, as another terminal or an agent may change it.
+The status and the diff are read again whenever they are entered.
 
 -----------------------------------------------------------------------------
-VARIABLES					*gin-variables*
-
-*g:gin_branch_default_args*
-	Specify default arguments of |:GinBranch|.
-
-	Default: []
-
-*g:gin_branch_persistent_args*
-	Specify persistent arguments of |:GinBranch|.
-
-	Default: []
-
-*g:gin_branch_disable_default_mappings*
-	Disable default mappings on buffers shown by |:GinBranch|.
-
-	Default: 0
-
-*g:gin_browse_aliases*
-	Define a REMOTE alias for a specific hosting service on |:GinBrowse|
-	command. This is useful for example GitHub Enterprise with a custom
-	domain like
->
-	let g:gin_browse_aliases = {
-	      \ 'github.on.my.custom.domain.com': 'github.com',
-	      \}
-<
-	Default: {}
-
-*g:gin_browse_default_args*
-	Specify default arguments of |:GinBrowse|.
-
-	Default: []
-
-*g:gin_browse_persistent_args*
-	Specify persistent arguments of |:GinBrowse|.
-
-	Default: []
-
-*g:gin_chaperon_default_args*
-	Specify default arguments of |:GinChaperon|.
-
-	Default: []
-
-*g:gin_chaperon_persistent_args*
-	Specify persistent arguments of |:GinChaperon|.
-
-	Default: []
-
-*g:gin_chaperon_disable_default_mappings*
-	Disable default mappings on buffers shown by |:GinChaperon|.
-
-	Default: 0
-
-*g:gin_chaperon_supplement_disable*
-	Disable supplemental buffers on |:GinChaperon|.
-
-	Default: 0
-
-*g:gin_chaperon_supplement_height*
-	|Number| that indicates the height of supplemental buffers of
-	|:GinChaperon| command.
-
-	Default: 10
-
-*g:gin_diff_default_args*
-	Specify default arguments of |:GinDiff|.
-
-	Default: []
-
-*g:gin_diff_persistent_args*
-	Specify persistent arguments of |:GinDiff|.
-
-	Default: []
-
-*g:gin_diff_disable_default_mappings*
-	Disable default mappings on buffers shown by |:GinDiff|.
-
-	Default: 0
-
-*g:gin_difffold_prefixes*			*gin-difffold*
-	Customize prefixes shown in diff buffer foldtext. The foldtext
-	displays file status (added/deleted/modified/renamed) and diff
-	statistics (+added -deleted lines).
-
-	The value is a |Dictionary| with the following keys:
-	  - added:    Prefix for newly added files
-	  - deleted:  Prefix for deleted files
-	  - modified: Prefix for modified files
-	  - renamed:  Prefix for renamed files
-
-	Two preset constants are provided:
-	  - |g:gin#difffold#prefixes_ascii|    ASCII symbols (default)
-	  - |g:gin#difffold#prefixes_nerdfont| Nerd Font icons
-
-	Example (using Nerd Font icons):
->
-	let g:gin_difffold_prefixes = g:gin#difffold#prefixes_nerdfont
-<
-	Example (custom prefixes):
->
-	let g:gin_difffold_prefixes = {
-	      \ 'added': '[NEW]',
-	      \ 'deleted': '[DEL]',
-	      \ }
-<
-	Partial configuration is supported. Unspecified keys will use the
-	default ASCII values.
-
-	Default: |g:gin#difffold#prefixes_ascii|
-
-*g:gin#difffold#prefixes_ascii*
-	ASCII prefix set for diff foldtext (constant).
-	Values: {'added': '[+]', 'deleted': '[-]', 'modified': '[.]',
-	         'renamed': '[/]'}
-
-*g:gin#difffold#prefixes_nerdfont*
-	Nerd Font icon prefix set for diff foldtext (constant).
-	Uses Codicons nf-cod-diff_* icons.
-
-*g:gin_buffer_disable_default_mappings*
-	Disable default mappings on buffers shown by |:GinBuffer| with
-	|++diffjump| option (filetype "gin-buffer").
-
-	Default: 0
-
-*g:gin_edit_default_args*
-	Specify default arguments of |:GinEdit|.
-
-	Default: []
-
-*g:gin_edit_persistent_args*
-	Specify persistent arguments of |:GinEdit|.
-
-	Default: []
-
-*g:gin_log_default_args*
-	Specify default arguments of |:GinLog|.
-
-	Default: []
-
-*g:gin_log_persistent_args*
-	Specify persistent arguments of |:GinLog|.
-
-	Default: []
-
-*g:gin_log_disable_default_mappings*
-	Disable default mappings on buffers shown by |:GinLog|.
-
-	Default: 0
-
-*g:gin_reflog_default_args*
-	Specify default arguments of |:GinReflog|.
-
-	Default: []
-
-*g:gin_reflog_persistent_args*
-	Specify persistent arguments of |:GinReflog|.
-
-	Default: []
-
-*g:gin_reflog_disable_default_mappings*
-	Disable default mappings on buffers shown by |:GinReflog|.
-
-	Default: 0
-
-*g:gin_patch_default_args*
-	Specify default arguments of |:GinPatch|.
-
-	Default: []
-
-*g:gin_patch_persistent_args*
-	Specify persistent arguments of |:GinPatch|.
-
-	Default: []
-
-*g:gin_patch_disable_default_mappings*
-	Disable default mappings on buffers shown by |:GinPatch|.
-
-	Default: 0
-
-*g:gin_stash_default_args*
-	Specify default arguments of |:GinStash|.
-
-	Default: []
-
-*g:gin_stash_persistent_args*
-	Specify persistent arguments of |:GinStash|.
-
-	Default: []
-
-*g:gin_stash_disable_default_mappings*
-	Disable default mappings on buffers shown by |:GinStash|.
-
-	Default: 0
-
-*g:gin_proxy_apply_without_confirm*
-	Apply changes without confirmation on proxy editors.
-
-	Default: 0
-
-*g:gin_proxy_disable_askpass*
-	Disable overriding "GIT_ASKPASS" to proxy prompts.
-
-	Default: 0
-
-*g:gin_proxy_disable_editor*
-	Disable overriding "GIT_EDITOR" to proxy editors.
-
-	Default: 0
-
-*g:gin_proxy_disable_accept_and_cancel_aliases*
-	Disable :Accept and :Cancel aliases in "gitcommit" and "gitrebase"
-	filetype buffers.
-
-	Default: 0
-
-*g:gin_proxy_editor_opener*
-	Opener command (e.g. "split", "vsplit", "tabedit") to open a buffer
-	on proxy editors.
-
-	Default: "tabedit"
-
-*g:gin_status_default_args*
-	Specify default arguments of |:GinStatus|.
-
-	Default: []
-
-*g:gin_status_persistent_args*
-	Specify persistent arguments of |:GinStatus|.
-
-	Default: []
-
-*g:gin_status_disable_default_mappings*
-	Disable default mappings on |:GinStatus| buffer.
-
-	Default: 0
+ACTIONS						*gin-action* *gin-actions*
+
+Each action of a view is mapped as `<Plug>(gin-action-{name})` in normal
+mode, on the cursor line, and in visual mode, on the selected lines. An action
+that opens a view comes with `{name}:split`, `{name}:vsplit` and `{name}:tab`,
+which open it in a new window. A key pressed on a line that names nothing to
+act on does nothing; the same action chosen by name says why it cannot run.
+
+						*<Plug>(gin-action-choice)*
+						*<Plug>(gin-action-repeat)*
+						*<Plug>(gin-action-help)*
+Every view has these:
+	choice		Ask for an action by name, with completion.
+	repeat		Run the action last chosen with choice again.
+	help		List the actions with the keys mapped to them.
+	detail		Show or hide the detail panel (|gin-detail|), in a
+			view that has one.
+
+Status ~
+	abort		Give up what git stopped in the middle of, and go back
+			to before it.
+	amend		Join what is staged to the last commit, its message
+			kept.
+	bad		Tell the bisection that the commit is bad.
+	commit		Commit what is staged.
+	commit:amend	Make the last commit again with what is staged,
+			editing its message.
+	continue	Go on with what git stopped in the middle of.
+	diff		Show what is not staged of the file, or what is when
+			all of it is.
+	diff:HEAD	Show all of the change of the file since the last
+			commit.
+	diff:cached	Show what is staged of the file.
+	discard		Make the files what the last commit has, once
+			confirmed, deleting new ones.
+	discard:worktree
+			Make the files what is staged of them, once confirmed.
+	edit:index	Edit the file as it is staged.
+	file		Open the file of the worktree.
+	good		Tell the bisection that the commit is good.
+	patch		Choose in three panes what of the file to stage, or
+			how to resolve its conflicts.
+	skip		Go on without the commit git stopped at.
+	stage		Stage all of the change of the files.
+	stage:intent-to-add
+			Tell git of untracked files without staging what they
+			hold.
+	stash		Stash every change of the files, staged or not.
+	stash:all	Stash every change, new files as well.
+	stash:keep-index
+			Stash every change, new files as well, leaving what is
+			staged there too.
+	stash:staged	Stash what is staged alone.
+	toggle		Leave out the files wholly staged, and stage the
+			others wholly.
+	unstage		Leave the files out of the next commit.
+	yank:path	Yank the paths.
+
+Diff ~
+	file		Open the file of the worktree.
+	jump		Open the file at this line.
+	jump:new	Open the file after the change at this line.
+	jump:old	Open the file before the change at this line.
+
+Log, reflog, show and blame ~
+	branch:new	Make a branch at the commit and switch to it.
+	branch:set	Move a branch to the commit.
+	browse		Open its page of the hosting service in a browser.
+	browse:pr	Open the pull request it came with in a browser.
+	cherry-pick	Make the selected commits, or else those here, again
+			on HEAD.
+	cherry-pick:no-commit
+			Stage what the selected commits, or else those here,
+			change.
+	commit		Commit what is staged.
+	diff		Show the diff of the commit, or from the one selected
+			last to it.
+	drop		Take the commits out of the branch.
+	fixup		Join the commit to the selected one or else to its
+			parent, whose message is kept.
+	fixup:staged	Join what is staged to the commit, its message kept.
+	log		Show the log up to the commit.
+	merge		Merge it into the current branch.
+	merge:ff-only	Move the current branch up to it, or do nothing.
+	merge:no-ff	Merge it, making a commit even where none is needed.
+	merge:squash	Stage all it changes, as one commit to make.
+	rebase		Make the commits of the current branch again on top of
+			it.
+	rebase:interactive
+			Make the commits since it again, by a list of steps to
+			edit.
+	reset		Move the current branch to the commit, keeping the
+			files.
+	reset:hard	Move the current branch and every file to the commit,
+			once confirmed.
+	reset:soft	Move the current branch to the commit, keeping the
+			index and the files.
+	revert		Commit the opposite of the commits.
+	reword		Edit the message of the commit.
+	select		Select the commits as the other side of an action, or
+			leave them out.
+	select:clear	Clear the selection of the worktree.
+	show		Show the commit.
+	split		Take the commit apart in the status, to commit it in
+			several.
+	squash		Join the commit to the selected one or else to its
+			parent, editing both messages.
+	switch		Switch to the branch at the commit, or to the commit
+			itself without one.
+	switch:detach	Switch to the commit itself, on no branch.
+	tag:new		Tag the commit.
+	tag:new:annotated
+			Tag the commit with a message.
+	yank:commit	Yank the commit IDs.
+	yank:short	Yank the abbreviated commit IDs.
+	yank:url	Yank the address of its page of the hosting service.
+
+Show, besides ~
+	child		Show the child, or a log of them when there are
+			several.
+	file		Open the file of the worktree.
+	jump		Open the file at this line.
+	jump:new	Open the file after the change at this line.
+	jump:old	Open the file before the change at this line.
+	parent		Show the parent, or a log of them when there are
+			several.
+
+Blame, besides ~
+	file		Open the file of the worktree.
+	log:file	Show the log of the commits that changed the file.
+	parent		Show who wrote the line before the commit that wrote
+			it here.
+
+Branch ~
+	branch:new	Make a branch at the branch and switch to it.
+	browse		Open its page of the hosting service in a browser.
+	browse:pr	Open the pull request it came with in a browser.
+	delete		Delete the branches, once confirmed for those not
+			merged and those on a remote.
+	diff		Show what the branch changed since it left HEAD.
+	fetch		Fetch from every remote, dropping the branches no
+			longer there.
+	log		Show the log up to the branch.
+	merge		Merge it into the current branch.
+	merge:ff-only	Move the current branch up to it, or do nothing.
+	merge:no-ff	Merge it, making a commit even where none is needed.
+	merge:squash	Stage all it changes, as one commit to make.
+	pull		Bring the branch up to its upstream, fast-forward
+			unless it is the current one.
+	push		Push the branch, making the one pushed to its upstream
+			unless it has one.
+	push:force	Push the branch over what it was on the remote, once
+			confirmed.
+	rebase		Make the commits of the current branch again on top of
+			it.
+	rebase:interactive
+			Make the commits since it again, by a list of steps to
+			edit.
+	rename		Rename the branch.
+	rename:force	Rename the branch, over another of the name, once
+			confirmed.
+	show		Show the commit of the branch.
+	switch		Switch to the branch, or to a local one tracking the
+			remote one.
+	switch:detach	Switch to the commit of the branch, on no branch.
+	upstream	Choose the remote branch the branch follows.
+	yank:branch	Yank the names of the branches.
+	yank:commit	Yank the commit IDs.
+	yank:url	Yank the address of its page of the hosting service.
+
+Tag ~
+	branch:new	Make a branch at the tag and switch to it.
+	browse		Open its page of the hosting service in a browser.
+	browse:pr	Open the pull request it came with in a browser.
+	delete		Delete the tags here, telling the ID each had.
+	diff		Show what the tag changed since it left HEAD.
+	log		Show the log up to the tag.
+	merge		Merge it into the current branch.
+	merge:ff-only	Move the current branch up to it, or do nothing.
+	merge:no-ff	Merge it, making a commit even where none is needed.
+	merge:squash	Stage all it changes, as one commit to make.
+	push		Push the tags.
+	rebase		Make the commits of the current branch again on top of
+			it.
+	rebase:interactive
+			Make the commits since it again, by a list of steps to
+			edit.
+	show		Show the commit of the tag.
+	switch:detach	Switch to the commit of the tag, on no branch.
+	yank:commit	Yank the commit IDs.
+	yank:tag	Yank the names of the tags.
+	yank:url	Yank the address of its page of the hosting service.
+
+Stash ~
+	apply		Bring the changes back, keeping the stash.
+	apply:index	Bring the changes back, those staged staged again.
+	branch:new	Make a branch where the stash was made, bring the
+			changes back there and drop it.
+	diff		Show how the stash differs from the files now.
+	drop		Drop the stashes, once confirmed.
+	pop		Bring the changes back and drop the stash.
+	pop:index	Bring the changes back, those staged staged again, and
+			drop the stash.
+	show		Show what the stash holds.
+	stash:all	Stash every change, new files as well.
+	stash:keep-index
+			Stash every change, new files as well, leaving what is
+			staged there too.
+	stash:staged	Stash what is staged alone.
+	yank:commit	Yank the commit IDs.
+	yank:stash	Yank the names of the stashes.
+
+Worktree ~
+	add		Add a worktree of a branch, a new one made at the
+			commit here.
+	cd		:cd to the root of the worktree.
+	lcd		:lcd to the root of the worktree.
+	lock		Keep the worktree from being removed or pruned.
+	log		Show the log up to the worktree.
+	move		Move the worktree to another directory.
+	prune		Forget the worktrees whose directory is gone.
+	remove		Remove the worktrees, once confirmed when files would
+			be lost.
+	show		Show the commit checked out there.
+	status		Show the status of the worktree.
+	tcd		:tcd to the root of the worktree.
+	unlock		Let the worktree be removed and pruned again.
+	yank:path	Yank the paths of the worktrees.
 
 -----------------------------------------------------------------------------
-FUNCTIONS					*gin-functions*
+KEY MAPPINGS						*gin-mappings*
 
-						*gin#util#reload()*
-gin#util#reload([{bufnr}])
-	Reload a content of {bufnr} gin buffer.
+None of the keys changes what it means in Vim: a key either keeps its
+meaning, as |yy| still yanks, |]]| still goes to the next section and `gf`
+still goes to a file, or it is a key that edits text, which a read-only
+buffer has no use for, given what git has closest to it. `a`, `.` and `?` are
+the exceptions. A view maps only the keys of the actions it has.
 
-						*gin#util#expand()*
-gin#util#expand({expr})
-	Like |expand()| but it extract a target filename if the buffer is
-	gin's file-like buffer.
+	a . ?		choice, repeat, help
+	<CR>		What a line is there for. It never changes the
+			repository.
+	<S-CR> <C-CR>	What it is there for next most often.
+	<C-w><CR>	What <CR> opens, in a new window, split vertically
+			when 'diffopt' holds "vertical".
+	gf gd		The file, the diff.
+	gp gc		The parent, the child.
+	x X		Select the commit or leave it out, clear the
+			selection (|gin-selection|).
+	yy YY		Yank what the line stands for, the commit ID; `y` and
+			`Y` in visual mode.
+	K		Show or hide the detail panel (|gin-detail|).
+	]] [[		Go to the next, or the previous, commit, file or run
+			of lines; |<Plug>(gin-next-block)|.
 
-						*gin#util#worktree()*
-gin#util#worktree([{path}])
-	Return a git worktree path of the {path} or the current buffer.
+	view		<CR>		<S-CR>
+	status		diff		file
+	diff		jump
+	log		show		diff
+	show		jump
+	reflog		show		log
+	blame		show		parent
+	branch		log		show
+	tag		show		log
+	stash		show		diff
+	worktree	tcd		log
+
+These change the repository:
+
+	x		(status) Stage a file wholly, or leave one wholly
+			staged out.
+	gS		(status) Choose in three panes what of the file to
+			stage, or how to resolve its conflicts.
+			(commits) Take the commit apart.
+	cc		Commit what is staged.
+	J		(status) Join what is staged to the last commit.
+			(commits) Join the commit to the selected one, or to
+			its parent.
+	cw		(commits) Edit the message. (branch) Rename.
+	dd		(status) Discard the changes. (commits) Take the
+			commit out. (branch, tag, stash, worktree) Delete.
+	i		Switch to the branch or the commit.
+	o		Make a branch there and switch to it. (worktree) Add
+			one.
+	p		(commits) Cherry-pick the selected commits, or that of
+			the line. (stash) Apply; `P` pops.
+	gB		(commits) Move a branch there.
+
+`x`, `J` and `d` act on every line selected in visual mode.
+
+A key the buffer already maps itself, as your own |ftplugin| may for the
+filetype of a view, such as `gin-log`, is left as it is:
+>vim
+	autocmd FileType gin-status nmap <buffer> << <Plug>(gin-action-stage)
+	autocmd FileType gin-status nmap <buffer> >> <Plug>(gin-action-unstage)
+<
+				*g:gin_{view}_disable_default_mappings*
+To map no key at all in a view, set this to 1, {view} being `status`, `diff`,
+`log`, `show`, `reflog`, `blame`, `branch`, `tag`, `stash`, `worktree`,
+`file`, `patch`, `chaperon` or `buffer`:
+>vim
+	let g:gin_log_disable_default_mappings = 1
+<
+						*<Plug>(gin-next-block)*
+						*<Plug>(gin-prev-block)*
+`]]` and `[[` are mapped to these, which are there even without the default
+mappings. They take a count and work in visual and operator-pending mode.
 
 -----------------------------------------------------------------------------
-COMPONENTS					*gin-components*
+SELECTION						*gin-selection*
 
-Components are |Function| that never fail and always return a string for
-|statusline| and |tabline|. It returns information of a current working tree
-(See |gin-worktree| for detail about how gin find a current working tree.)
+The views of commits select them, as the other side of an action that takes
+two: `gd` shows the diff from the commit selected last to that of the line,
+`J` joins the commit of the line to the selected one, and `p` cherry-picks
+the selected ones. The selection belongs to the worktree: a commit selected
+in one view is selected in all of them, which show it with |hl-GinSelected|
+and the `selected` glyph before its first line. Rewriting commits clears it.
 
-Use component functions like:
->
-	set statusline+=\ %{gin#component#worktree#name()}
-	set statusline+=\ (%{gin#component#branch#ascii()})
-	set statusline+=\ [%{gin#component#traffic#ascii()}]
+-----------------------------------------------------------------------------
+REWRITING COMMITS					*gin-rewrite*
+
+fixup, squash, fixup:staged, reword, drop and split change a commit in the
+history of HEAD by a rebase of git's own. What is not committed yet stays as
+it is; where it conflicts with the rewritten commits it is left in the stash
+and vim-gin says so. Giving up a message git asks for takes everything back.
+A conflict stops the rewrite as it stops any rebase; see |gin-paused|.
+
+split stops at the commit with its changes back in the worktree and opens the
+status. Stage and commit them in as many parts as wanted, the message of the
+commit being split standing in a comment of each message to write; then the
+action continue makes the commits after it again.
+
+|:GinReflog| leads back: reset or reset:hard on the line before the rewrite.
+
+-----------------------------------------------------------------------------
+A PAUSED OPERATION					*gin-paused*
+
+While a rebase, a merge, a cherry-pick, a revert, a bisection or `git am` is
+stopped, two lines above the status tell which, how far it got and how many
+files are left in conflict, and the status has the actions continue, skip and
+abort, or good, bad, skip and abort for a bisection. They have no key: choose
+them with `a`. To take a conflict on: `gS` on the file, |:w|, `x` to mark it
+resolved, and continue.
+
+-----------------------------------------------------------------------------
+THREE PANES						*gin-panes*
+
+|:GinPatch| and |:GinChaperon| open three panes in diff mode in a tab page of
+their own. The one in the middle is edited to hold the result:
+
+		left		middle		right
+	Patch	{commit}	INDEX		WORKTREE, editable too
+	Chaperon OURS		OUTPUT		THEIRS
+
+In a rebase, OURS is what is rebased onto and THEIRS the commit of your own;
+the statusline of each tells what the markers call it.
+
+						*<Plug>(gin-diffput)*
+	dol	diffget-l	Take the left side.
+	dor	diffget-r	Take the right side.
+	doa do	diffget-all	Take both, the left first.
+	doA	diffget-all-reversed
+				Take both, the right first.
+	dob	diffget-base	(Chaperon) Take what both sides started from.
+	dp	<Plug>(gin-diffput)
+				In a pane on a side: put the hunk of the line
+				into the middle.
+
+They take the hunk of the line, and in the OUTPUT of |:GinChaperon|, on a
+conflict, all of it with its markers. The keys after |do| are mapped to
+`<Plug>(gin-action-{name})`.
+
+|:w| in the middle stages the file, or writes the one in conflict, closes the
+panes and goes back to the status. It does not mark a conflict resolved.
+
+-----------------------------------------------------------------------------
+WHAT ASKS FIRST						*gin-confirm*
+
+vim-gin asks only before losing what git cannot give back, and before
+rewriting what others may have:
+
+- discarding changes of the worktree, and deleting new files
+- reset:hard, dropping a stash, deleting a branch not merged, removing a
+  worktree with files not committed, skip and abort with changes about
+- rewriting a commit that is in a remote-tracking branch, and pushing by force
+
+There is no undo: git has none. |:GinReflog| leads back to where HEAD was.
+
+-----------------------------------------------------------------------------
+DETAIL PANEL						*gin-detail*
+
+A view that has more to tell of the entry under the cursor than its line
+holds tells it in a panel docked at an edge of its window: the message,
+author, refs and files of a commit; the lines of a file staged and not, and
+both diffs; how a branch stands against its upstream; the message of a tag;
+the state of a worktree. `K` hides it in the current window, and shows it
+again.
+							*g:gin_detail*
+g:gin_detail		Whether the panel shows in a window where `K` was
+			never pressed; |v:true| by default.
+
+							*g:gin_detail_position*
+g:gin_detail_position	"bottom", the default, "top", "right", or "auto": at
+			the bottom while the cursor is in the upper half of
+			the window, at the top while it is in the lower.
+
+				*g:gin_detail_height* *g:gin_detail_width*
+g:gin_detail_height	How many rows the panel takes at the bottom or the
+g:gin_detail_width	top, or columns at the right: a whole number from 1,
+			or a fraction of the window below 1. A third of the
+			window, and 50 columns, by default.
+
+				*g:gin_{view}_detail_height*
+				*g:gin_{view}_detail_width*
+g:gin_{view}_detail_height
+g:gin_{view}_detail_width
+			The same for one view.
+>vim
+	let g:gin_detail_position = 'right'
+	let g:gin_log_detail_height = 0.25
 <
-Note that components are updated asynchronously in background and it emits
-|GinComponentPost| |User| autocmd when the status is updated. Use this autocmd
-to update |statusline| or |tabline|.
->
-	augroup my_gin_component
-	  autocmd!
-	  autocmd User GinComponentPost redrawstatus
-	  " Or if you use tabline instead
-	  "autocmd User GinComponentPost redrawtabline
-	augroup END
-<
+=============================================================================
+WHAT GIT ASKS						*gin-prompts*
 
+A git run by vim-gin asks the running editor whenever it needs text.
+
+- A file to edit, such as the message of a commit or the list of a rebase,
+  opens in a split at the bottom. |:w| or |:wq| accepts it. Leaving it
+  unwritten gives it up, as with |:q|, and with |:x| or |ZZ| too when nothing
+  was changed.
+- When a commit fails after its message was written, as when a hook refuses
+  it, the next commit in that worktree starts from that message.
+- A user name or a password no credential helper has is asked at the command
+  line. Entering nothing gives up.
+
+For a git run in a |terminal|, see https://github.com/lambdalisue/vim-guise
+
+=============================================================================
+HIGHLIGHT						*gin-highlight*
+
+Each links by default to the group beside it.
+
+							*hl-GinCursorEntry*
+GinCursorEntry		|hl-CursorLine|	the lines of the entry under the
+					cursor
+							*hl-GinCursorCommit*
+GinCursorCommit		|hl-CursorLine|	in |:GinBlame|, every line the commit
+					of the line wrote
+							*hl-GinSelected*
+GinSelected		|hl-Visual|	the lines of a selected commit
+							*hl-GinSelectedSign*
+GinSelectedSign		|hl-Special|	the glyph before them
+
+							*hl-GinDetail*
+GinDetailBody		|hl-Normal|	the detail panel, and in it:
+GinDetailTitle		|hl-Title|	what it tells of
+GinDetailCommit		`Function`		a commit ID
+GinDetailRef		|hl-Special|	branches, tags and remotes
+GinDetailAlert		|hl-WarningMsg|	a conflict
+GinDetailAdded		`Added`		lines added
+GinDetailRemoved	`Removed`	lines removed
+GinDetailDim		`Comment`		labels
+GinDetailBorder				its border, in the color of
+					`FloatBorder` on that of |hl-Normal|
+
+							*hl-GinStatusline*
+GinStatusline		|hl-StatusLine|	the statusline of a view, and in it:
+GinStatuslineView	|hl-PmenuSel|	the view
+GinStatuslineEdit	|hl-Search|	the view, of a buffer to edit
+GinStatuslineCommit	`Function`		the commit under the cursor
+GinStatuslineHere	|hl-Directory|	the worktree
+GinStatuslineSelected	|hl-Special|	how many commits are selected
+GinStatuslineAlert	|hl-WarningMsg|	what git is stopped in
+GinStatuslineDim	`Comment`		the rest
+
+=============================================================================
+VARIABLES						*gin-variables*
+
+See also |gin-commands-default-args|,
+|g:gin_{view}_disable_default_mappings|, |gin-detail| and |gin-glyphs|.
+
+							*g:gin_browse_aliases*
+g:gin_browse_aliases	Which hosting service runs at a host that
+			|:GinBrowse| does not know:
+>vim
+	let g:gin_browse_aliases = {'git.example.com': 'github.com'}
+<
+							*g:gin_statusline*
+g:gin_statusline	1 by default: the window of a view shows a statusline
+			of its own, telling the view, what the line under the
+			cursor is about, and the worktree. Set it to 0 to keep
+			yours.
+
+							*b:gin_title*
+b:gin_title		A short title of a vim-gin buffer, such as
+			"git log -p", for a statusline or a tabline of your
+			own in place of its long name:
+>vim
+	set statusline=%{get(b:,'gin_title',expand('%'))}
+<
+=============================================================================
+GLYPHS							*gin-glyphs*
+
+							*g:gin_glyph_preset*
+g:gin_glyph_preset	What the statusline of a view, its boxes and the
+			detail panel are drawn with:
+			"nerdfont"	icons of a Nerd Font (v3); the default
+			"unicode"	symbols most fonts have
+			"ascii"		ASCII alone
+
+							*g:gin_glyphs*
+g:gin_glyphs		A |Dictionary| of glyphs, by the names below, to draw
+			in place of those of the preset. An empty string draws
+			none. A border glyph must take one cell.
+>vim
+	let g:gin_glyph_preset = 'unicode'
+	let g:gin_glyphs = {'separator': '|'}
+<
+	name		unicode	ascii	drawn
+	view			 	before the name of a view
+	edit		✎		before the name of a buffer to edit
+	selected	●	*	before a selected commit
+	checked		●	x	a file whose change is all staged
+	partial		•	-	a file whose change is partly staged
+	commit		◉		before a commit
+	author				before the author
+	date				before how long ago
+	file				before a file
+	added		+	+	before the lines added
+	removed		-	-	before the lines removed
+	branch		⚑		before a branch
+	traffic				before how far it is from its upstream
+	worktree	⌂		before the worktree
+	alert		⚠	!	before what git is stopped in
+	line				before the number of the line
+	dot		·	-	between the author and how long ago
+	separator	│	|	between the parts of the statusline
+	ellipsis	…	...	where something is cut
+	border_top_left border_top border_top_right border_right
+	border_bottom_right border_bottom border_bottom_left border_left
+					the border of the detail panel
+
+=============================================================================
+COMPONENTS						*gin-components*
+
+						*gin#component#get()*
+gin#component#get({name})
+	A short string about the worktree of the current buffer, for
+	'statusline', 'tabline' or 'winbar':
+
+	branch		The branch checked out, the one being rebased, or the
+			abbreviated commit in parentheses.
+	upstream	Its upstream.
+	traffic		How far it is ahead ("↑2") and behind ("↓1").
+	state		What git is in the middle of, such as "REBASE 3/7".
+	worktree	The name of the directory of the worktree.
+	root		Its path.
+
+	It never runs git and never fails: it returns what the last refresh
+	found, or "". Refreshes run in the background.
+>vim
+	set statusline+=%{gin#component#get('branch')}
+	autocmd User GinComponentPost redrawstatus
+<
 					*gin#component#branch#ascii()*
 					*gin#component#branch#unicode()*
 gin#component#branch#ascii()
 gin#component#branch#unicode()
-	Return an indicator string of a current and upstream branches.
+	The branch and its upstream, with an arrow between them.
 
 					*gin#component#traffic#ascii()*
 					*gin#component#traffic#unicode()*
 gin#component#traffic#ascii()
 gin#component#traffic#unicode()
-	Return an indicator string of the number of ahead and behind commits.
+	The traffic component, the former with "^" and "v" for arrows.
 
 					*gin#component#worktree#name()*
 					*gin#component#worktree#full()*
 gin#component#worktree#name()
 gin#component#worktree#full()
-	Return an indicator string of the current working tree.
+	The worktree and the root component.
 
------------------------------------------------------------------------------
-MAPPINGS					*gin-mappings*
-
-*<Plug>(gin-diffput)*
-	Put a diff chunk to WORKTREE buffer.
-
-*<Plug>(gin-diffget)*
-	Get a diff chunk from WORKTREE or HEAD buffer (prefer WORKTREE.)
-
-*<Plug>(gin-diffget-l)*
-	Get a diff chunk from HEAD buffer.
-
-*<Plug>(gin-diffget-r)*
-	Get a diff chunk from WORKTREE buffer.
-
-*<Plug>(gin-diffjump-smart)*
-	Jump to the corresponding line of the comparison or comparison source.
-	Available in buffers with diff jump enabled (|:GinDiff|, |:GinBuffer|
-	with |++diffjump| option).
-
-*<Plug>(gin-diffjump-old)*
-	Jump to the corresponding line of the comparison source.
-	Available in buffers with diff jump enabled.
-
-*<Plug>(gin-diffjump-new)*
-	Jump to the corresponding line of the comparison.
-	Available in buffers with diff jump enabled.
-
------------------------------------------------------------------------------
-ACTIONS						*gin-actions*
-
-NOTE that we won't list all actions available here because there are too many
-of them and we cannot maintain correct documentation of that.
-Use the "help" action to check what actions are available on each gin buffer.
-
-*<Plug>(gin-action-echo)*
-	Echo active action candidates for debugging.
-
-*<Plug>(gin-action-choice)*
-	Open a prompt to select an action to invoke. It will invoke selected
-	action on active action candidates.
-	It is mapped to "a" in default when no mapping exists.
-
-*<Plug>(gin-action-repeat)*
-	Repeat a previous action triggered from |<Plug>(gin-action-choice)|.
-	Note that previous actions triggered from actual mappings are not
-	repeated.
-	It is mapped to "." in default when no mapping exists.
-
-*<Plug>(gin-action-help)*
-*<Plug>(gin-action-help:all)*
-	Show action help.
-	It is mapped to "?" in default when no mapping exists.
-
------------------------------------------------------------------------------
-AUTOCMDS					*gin-autocmds*
-
-Gin provides the following |User| autocmds.
-
-*GinCommandPost*
-	Emitted when |:Gin| command is invoked. Note that the autocmd is not
-	emitted for |:GinBuffer| command.
-
-*GinComponentPost*
-	Emitted when gin components are updated. Use this autocmd to update
-	|statusline| or |tabline|.
->
-	augroup my_fern_component_update
-	  autocmd!
-	  " Update statusline to show the latest component result
-	  autocmd User GinComponentPost ++nested redrawstatus
-	augroupEND
-<
 =============================================================================
-vim:tw=78:fo=tcq2mM:ts=8:ft=help:norl
+FUNCTIONS						*gin-functions*
+
+						*gin#util#reload()*
+gin#util#reload([{bufnr}])
+	Read the vim-gin buffer {bufnr}, or the current one, again.
+
+						*gin#util#expand()*
+gin#util#expand({expr})
+	Like |expand()|, but the name of a vim-gin buffer that shows one file,
+	such as that of |:GinEdit|, gives the path of that file.
+
+						*gin#util#worktree()*
+gin#util#worktree([{path}])
+	The root of the worktree holding {path}, or of the current buffer or
+	directory; "" outside any.
+
+=============================================================================
+EVENTS						*gin-events* *gin-autocmds*
+
+|User| autocommands:
+							*GinCommandPost*
+GinCommandPost		After |:Gin|, |gin.command()| or an action ran git,
+			successfully or not.
+
+							*GinComponentPost*
+GinComponentPost	After a refresh changed any component.
+
+=============================================================================
+LUA API							*gin-lua*
+
+`require("gin")` works in Neovim and in Vim built with |+lua|. Each function
+runs git in the worktree of `opts.cwd` when given, or else as |:Gin| would.
+
+						*gin.git()*
+gin.git({argv} [, {opts} [, {on_exit}]])
+	Run git and return `{ code, stdout, stderr }`, echoing nothing and
+	firing no event. With {on_exit}, return at once and call it with the
+	result. `opts.color` asks for colors, `opts.env` adds environment
+	variables, `opts.stdin` is written to git's standard input, and
+	`opts.on_stderr` is called with each line of its standard error.
+
+						*gin.command()*
+gin.command({argv} [, {opts} [, {on_exit}]])
+	Do what |:Gin| does. `opts.wait` stands for `++wait`. `opts.quiet`
+	echoes nothing unless git fails, `opts.silent` nothing at all.
+	`opts.env`, `opts.stdin` and `opts.on_stderr` are as for |gin.git()|.
+	`opts.edit` is a function given the path and the text of each file git
+	wants edited; it returns the text it is to hold, or nil to have the
+	user edit it.
+
+						*gin.buffer()*
+gin.buffer({argv} [, {opts}])
+	Do what |:GinBuffer| does and return the buffer number. `opts` takes
+	`opener`, `monochrome`, `filetype`, `processor`, `mods` and `reload`,
+	which stands for the [!].
+
+						*gin.view()*
+gin.view({name}, {argv} [, {opts}])
+	Do what the view command of {name} does, `"log"` for |:GinLog| and so
+	on, and return the buffer number. `opts` is as for |gin.buffer()|.
+
+						*gin.component()*
+gin.component({name})
+	The same as |gin#component#get()|.
+
+						*gin.root()*
+gin.root([{path}])
+	The root of the worktree holding {path}, or of the current buffer or
+	directory; nil outside any.
+
+ vim:tw=78:ts=8:noet:ft=help:norl:

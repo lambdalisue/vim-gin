@@ -643,7 +643,7 @@ function M.statusline(parts, active, glyphs)
   end
   local out = {}
   -- Text in the color of GinStatusline{name} over the background of
-  -- GinStatusline, as plugin/gin_lua.vim makes GinStatuslineInk{name}.
+  -- GinStatusline, as plugin/gin.vim makes GinStatuslineInk{name}.
   local function put(name, body)
     if active then
       out[#out + 1] = name and ("%#GinStatuslineInk" .. name .. "#") or "%#GinStatusline#"

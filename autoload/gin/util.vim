@@ -1,20 +1,16 @@
-let s:debounce_timers = {}
-
+" Read the vim-gin buffer {bufnr}, the current one by default, again.
 function! gin#util#reload(...) abort
-  let bufnr = a:0 ? a:1 : bufnr()
-  call denops#plugin#wait_async('gin', { -> denops#notify('gin','util:reload', [bufnr]) })
+  let l:bufnr = a:0 ? a:1 : bufnr()
+  call luaeval('require("gin.host.entry").read_buffer(_A[1], _A[2])', [l:bufnr, bufname(l:bufnr)])
 endfunction
 
+" expand({expr}), a vim-gin buffer showing one file standing for that file.
 function! gin#util#expand(expr) abort
-  call denops#plugin#wait('gin')
-  return denops#request('gin', 'util:expand', [a:expr])
+  return luaeval('require("gin.host.entry").shown_file(_A)', expand(a:expr))
 endfunction
 
+" The root of the worktree holding {path}, or of the current buffer or
+" directory; '' outside any.
 function! gin#util#worktree(...) abort
-  call denops#plugin#wait('gin')
-  if a:0
-    return denops#request('gin', 'util:worktree', [a:1])
-  else
-    return denops#request('gin', 'util:worktree', [])
-  endif
+  return luaeval('require("gin.host.entry").root(_A)', a:0 ? a:1 : '')
 endfunction

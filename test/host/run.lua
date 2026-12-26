@@ -28,8 +28,7 @@ for _, name in ipairs({ "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE" }) do
 end
 
 ex("filetype on")
-ex("let g:gin_lua = 1")
-ex("source plugin/gin_lua.vim")
+ex("source plugin/gin.vim")
 
 -- Each case starts from one empty buffer, so what a case left open (such as
 -- a gin:// buffer, which decides the worktree) does not leak into the next.

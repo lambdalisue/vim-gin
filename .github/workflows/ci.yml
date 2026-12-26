@@ -1,4 +1,4 @@
-name: Lua
+name: CI
 
 on:
   push:
@@ -9,14 +9,14 @@ on:
 # for the one before it instead of cancelling it, so each one finishes and
 # saves the caches that pull requests start from.
 concurrency:
-  group: lua-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  lua:
+  ci:
     strategy:
       fail-fast: false
       matrix:

@@ -41,8 +41,9 @@ elsewhere. `opts.silent` echoes nothing at all, failures included, for a caller
 that tells them itself. `opts.edit` is given the path and the text of each
 file git wants edited, and returns the text it is to hold, or nil to have the
 user edit it. `on_exit`, if given, receives the result after the echo, and
-whether the user gave up what git asked for. `argv` is handed to git as is: `++` options exist only on the `:Gin`
-command line, and `opts` takes their place here.
+whether the user gave up what git asked for. `argv` is handed to git as is:
+`++` options exist only on the `:Gin` command line, and `opts` takes their
+place here.
 
 ## `gin.buffer(argv, opts?)`
 

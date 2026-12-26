@@ -1,4 +1,4 @@
-" The statusline of vim-gin views, which plugin/gin_lua.vim sets on their
+" The statusline of vim-gin views, which plugin/gin.vim sets on their
 " windows unless g:gin_statusline is 0.
 "
 "   let g:gin_statusline = 0     " keep your own statusline in views

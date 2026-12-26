@@ -1,6 +1,6 @@
 # Run either the Lua or the denops implementation, never both
 
-Status: Accepted
+Status: Superseded by `20261226-replace-the-denops-implementation-at-once.md`
 
 ## Context
 

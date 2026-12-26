@@ -1,17 +1,12 @@
+function! s:joined(separator) abort
+  let l:names = [gin#component#get('branch'), gin#component#get('upstream')]
+  return join(filter(l:names, '!empty(v:val)'), a:separator)
+endfunction
+
 function! gin#component#branch#ascii() abort
-  if get(g:, 'gin_lua')
-    return join(filter([gin#component#get('branch'), gin#component#get('upstream')], '!empty(v:val)'), ' -> ')
-  endif
-  let component = 'component:branch:ascii'
-  call gin#internal#component#init(component)
-  return gin#internal#component#get(component)
+  return s:joined(' -> ')
 endfunction
 
 function! gin#component#branch#unicode() abort
-  if get(g:, 'gin_lua')
-    return join(filter([gin#component#get('branch'), gin#component#get('upstream')], '!empty(v:val)'), ' → ')
-  endif
-  let component = 'component:branch:unicode'
-  call gin#internal#component#init(component)
-  return gin#internal#component#get(component)
+  return s:joined(' → ')
 endfunction

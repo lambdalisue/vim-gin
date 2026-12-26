@@ -1,7 +1,7 @@
 # Concept
 
 This document describes what vim-gin is for and the ideas every design
-decision of its Lua implementation rests on. It is rewritten in place as the
+decision rests on. It is rewritten in place as the
 concept evolves; decisions built on it are recorded as ADRs.
 
 ## What it is
@@ -16,10 +16,6 @@ Jujutsu. The two share the way a buffer looks and answers to keys, and differ
 where Git and Jujutsu do. vim-gin does not put a new model on top of Git. It
 runs Git, shows what Git prints in buffers, and lets the user act on those
 buffers and reload them.
-
-It replaces an implementation written in TypeScript on
-[denops](https://github.com/vim-denops/denops.vim), which it does not stay
-compatible with.
 
 ## Who it is for
 
