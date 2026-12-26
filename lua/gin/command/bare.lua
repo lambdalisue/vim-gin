@@ -83,9 +83,11 @@ function M.run(host, argv, opts, on_exit)
   end)
 
   if opts.wait then
-    host.wait(git.WAIT_FOREVER, function()
-      return done or asked()
-    end)
+    repeat
+      host.wait(git.WAIT_FOREVER, function()
+        return done or asked() or bridge.has_ended(host)
+      end)
+    until done or asked() or not bridge.tell(host)
   end
 end
 

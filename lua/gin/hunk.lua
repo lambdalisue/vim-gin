@@ -4,34 +4,30 @@
 
 local M = {}
 
----The pairs of lines of `a` and `b` that stay, by index, in order: Myers'
----diff, of the part between the lines both start and end with.
+-- How many lines may differ before the texts are taken apart at the lines
+-- that are in both only once: the steps grow with the square of it.
+local FAR = 400
+
+---Myers' diff of the `n` lines of `a` after line `ao` and the `m` of `b`
+---after line `bo`, the pairs of lines that stay added to `out`; false, and
+---nothing added, when they differ in more than FAR lines.
 ---@param a string[]
 ---@param b string[]
----@return { [1]: integer, [2]: integer }[]
-local function matches(a, b)
-  local first = 1
-  while first <= #a and first <= #b and a[first] == b[first] do
-    first = first + 1
-  end
-  local a_last, b_last = #a, #b
-  while a_last >= first and b_last >= first and a[a_last] == b[b_last] do
-    a_last, b_last = a_last - 1, b_last - 1
-  end
-  local pairs_found = {}
-  for i = 1, first - 1 do
-    pairs_found[#pairs_found + 1] = { i, i }
-  end
-  local n, m = a_last - first + 1, b_last - first + 1
-  local offset = first - 1
+---@param ao integer
+---@param bo integer
+---@param n integer
+---@param m integer
+---@param out { [1]: integer, [2]: integer }[]
+---@return boolean
+local function myers(a, b, ao, bo, n, m, out)
   local v, trace = { [1] = 0 }, {}
-  local found_d
-  for d = 0, n + m do
-    local copy = {}
-    for k, x in pairs(v) do
-      copy[k] = x
+  local found
+  for d = 0, math.min(n + m, FAR) do
+    local before = {}
+    for k = -d - 1, d + 1 do
+      before[k] = v[k]
     end
-    trace[d] = copy
+    trace[d] = before
     for k = -d, d, 2 do
       local x
       if k == -d or (k ~= d and v[k - 1] < v[k + 1]) then
@@ -40,22 +36,25 @@ local function matches(a, b)
         x = v[k - 1] + 1
       end
       local y = x - k
-      while x < n and y < m and a[offset + x + 1] == b[offset + y + 1] do
+      while x < n and y < m and a[ao + x + 1] == b[bo + y + 1] do
         x, y = x + 1, y + 1
       end
       v[k] = x
       if x >= n and y >= m then
-        found_d = d
+        found = d
         break
       end
     end
-    if found_d then
+    if found then
       break
     end
   end
-  local middle = {}
+  if not found then
+    return false
+  end
+  local kept = {}
   local x, y = n, m
-  for d = found_d, 0, -1 do
+  for d = found, 0, -1 do
     local prev = trace[d]
     local k = x - y
     local prev_k
@@ -67,20 +66,113 @@ local function matches(a, b)
     local prev_x = prev[prev_k] or 0
     local prev_y = prev_x - prev_k
     while x > prev_x and y > prev_y do
-      middle[#middle + 1] = { offset + x, offset + y }
+      kept[#kept + 1] = { ao + x, bo + y }
       x, y = x - 1, y - 1
     end
     if d > 0 then
       x, y = prev_x, prev_y
     end
   end
-  for i = #middle, 1, -1 do
-    pairs_found[#pairs_found + 1] = middle[i]
+  for i = #kept, 1, -1 do
+    out[#out + 1] = kept[i]
   end
-  for i = 1, #a - a_last do
-    pairs_found[#pairs_found + 1] = { a_last + i, b_last + i }
+  return true
+end
+
+---Where each line that is once in `lines` from `first` to `last` is.
+---@param lines string[]
+---@param first integer
+---@param last integer
+---@return table<string, integer|false>
+local function once(lines, first, last)
+  local at = {}
+  for i = first, last do
+    at[lines[i]] = at[lines[i]] == nil and i or false
   end
-  return pairs_found
+  return at
+end
+
+---The pairs of lines that are once in either part, the longest run of them in
+---the same order in both, by patience sorting.
+---@param a string[]
+---@param b string[]
+---@param a_first integer
+---@param a_last integer
+---@param b_first integer
+---@param b_last integer
+---@return { [1]: integer, [2]: integer }[]
+local function anchors(a, b, a_first, a_last, b_first, b_last)
+  local in_a, in_b = once(a, a_first, a_last), once(b, b_first, b_last)
+  local tops, last = {}, nil
+  for i = a_first, a_last do
+    local j = in_a[a[i]] and in_b[a[i]]
+    if j then
+      local low, high = 1, #tops + 1
+      while low < high do
+        local middle = math.floor((low + high) / 2)
+        if tops[middle].pair[2] < j then
+          low = middle + 1
+        else
+          high = middle
+        end
+      end
+      tops[low] = { pair = { i, j }, before = tops[low - 1] }
+    end
+  end
+  last = tops[#tops]
+  local reversed, found = {}, {}
+  while last do
+    reversed[#reversed + 1] = last.pair
+    last = last.before
+  end
+  for i = #reversed, 1, -1 do
+    found[#found + 1] = reversed[i]
+  end
+  return found
+end
+
+---The pairs of lines of `a` and `b` that stay between the lines told, by
+---index, added to `out` in order.
+---@param a string[]
+---@param b string[]
+---@param a_first integer
+---@param a_last integer
+---@param b_first integer
+---@param b_last integer
+---@param out { [1]: integer, [2]: integer }[]
+local function match(a, b, a_first, a_last, b_first, b_last, out)
+  while a_first <= a_last and b_first <= b_last and a[a_first] == b[b_first] do
+    out[#out + 1] = { a_first, b_first }
+    a_first, b_first = a_first + 1, b_first + 1
+  end
+  local same = 0
+  while
+    a_last - same >= a_first
+    and b_last - same >= b_first
+    and a[a_last - same] == b[b_last - same]
+  do
+    same = same + 1
+  end
+  a_last, b_last = a_last - same, b_last - same
+  if
+    a_first <= a_last
+    and b_first <= b_last
+    and not myers(a, b, a_first - 1, b_first - 1, a_last - a_first + 1, b_last - b_first + 1, out)
+  then
+    local a_from, b_from = a_first, b_first
+    local found = anchors(a, b, a_first, a_last, b_first, b_last)
+    for _, pair in ipairs(found) do
+      match(a, b, a_from, pair[1] - 1, b_from, pair[2] - 1, out)
+      out[#out + 1] = pair
+      a_from, b_from = pair[1] + 1, pair[2] + 1
+    end
+    if #found > 0 then
+      match(a, b, a_from, a_last, b_from, b_last, out)
+    end
+  end
+  for i = 1, same do
+    out[#out + 1] = { a_last + i, b_last + i }
+  end
 end
 
 ---The hunks where `b` differs from `a`, each as { start in a, lines in a,
@@ -92,7 +184,8 @@ end
 function M.diff(a, b)
   local hunks = {}
   local pa, pb = 0, 0
-  local all = matches(a, b)
+  local all = {}
+  match(a, b, 1, #a, 1, #b, all)
   all[#all + 1] = { #a + 1, #b + 1 }
   for _, pair in ipairs(all) do
     if pair[1] > pa + 1 or pair[2] > pb + 1 then

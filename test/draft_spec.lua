@@ -24,6 +24,30 @@ describe("gin.draft.message", function()
   end)
 end)
 
+describe("gin.draft.comment_mark", function()
+  it("is what git set, or with auto what git chose for the text it offers", function()
+    assert.equal("#", draft.comment_mark("fix\n", "#"))
+    assert.equal(";", draft.comment_mark("\n; Please enter\n; On branch\n", "auto"))
+  end)
+end)
+
+describe("gin.draft with a cleanup that keeps comments", function()
+  local CUT = "# ------------------------ >8 ------------------------\n# Do not modify.\n"
+
+  it("takes lines like comments for the message, above the scissors", function()
+    assert.equal("one\n\n# two", draft.message("one\n\n# two\n\n" .. CUT, "#", "scissors"))
+    assert.equal("# two", draft.message("# two\n", "#", "whitespace"))
+  end)
+
+  it("puts the draft above the scissors alone", function()
+    assert.equal(
+      "mine\n# 1\n\n" .. CUT,
+      draft.restore("# old\n\n" .. CUT, "mine\n# 1", "#", "scissors")
+    )
+    assert.equal("mine\n", draft.restore("# old\n", "mine", "#", "verbatim"))
+  end)
+end)
+
 describe("gin.draft.restore", function()
   it("puts the draft in place of the message git offers, the comments after it", function()
     assert.equal("mine\n\n" .. COMMENTS, draft.restore("\n" .. COMMENTS, "mine", "#"))

@@ -652,8 +652,9 @@ REWRITING COMMITS					*gin-rewrite*
 
 fixup, squash, fixup:staged, reword, drop and split change a commit in the
 history of HEAD by a rebase of git's own. What is not committed yet stays as
-it is; where it conflicts with the rewritten commits it is left in the stash
-and vim-gin says so. Giving up a message git asks for takes everything back.
+it is, staged or not; where it conflicts with the rewritten commits it is left
+in the stash, or unstaged, and vim-gin says so. Giving up a message git asks
+for, or leaving it empty, takes everything back.
 A conflict stops the rewrite as it stops any rebase; see |gin-paused|.
 
 split stops at the commit with its changes back in the worktree and opens the
@@ -702,7 +703,8 @@ conflict, all of it with its markers. The keys after |do| are mapped to
 `<Plug>(gin-action-{name})`.
 
 |:w| in the middle stages the file, or writes the one in conflict, closes the
-panes and goes back to the status. It does not mark a conflict resolved.
+panes and goes back to the status. It does not mark a conflict resolved, and
+refuses to write over a file in conflict that changed since it was read.
 
 -----------------------------------------------------------------------------
 WHAT ASKS FIRST						*gin-confirm*

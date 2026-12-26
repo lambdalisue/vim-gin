@@ -2,11 +2,16 @@
 -- actions that take it on or give it up.
 
 local action = require("gin.action")
+local aside = require("gin.view.aside")
+local bridge = require("gin.bridge")
 local glyph = require("gin.glyph")
 local operation = require("gin.operation")
 local support = require("gin.view.support")
 
 local M = {}
+
+-- How long an action waits for a git at work to stop, in milliseconds.
+local PATIENCE = 5000
 
 -- The words of git for each action, by what is stopped. An action git has no
 -- words for is not there.
@@ -62,6 +67,7 @@ end
 ---@param root string
 ---@param on_done fun(stopped?: gin.Operation, about?: string)
 function M.fetch(gin, host, root, on_done)
+  aside.save_left(gin, host, root)
   local stopped = operation.read(host, root)
   if not stopped then
     on_done(nil)
@@ -107,6 +113,23 @@ local function dirty(ctx)
   return support.ask(ctx, { "status", "--porcelain", "--untracked-files=no" }) ~= ""
 end
 
+---Wait for the git running `command` here to end, or to ask for an edit: two
+---at the same rebase undo each other's work.
+---@param ctx gin.ActionContext
+---@param command string
+---@return gin.Edit[]? edits those it waits for, if it runs
+local function settled(ctx, command)
+  local root = ctx.meta.parsed.root
+  ctx.host.wait(PATIENCE, function()
+    return bridge.at(ctx.host, root, command) ~= "work"
+  end)
+  local at, edits = bridge.at(ctx.host, root, command)
+  if at == "work" then
+    error("gin: git is still at work here", 0)
+  end
+  return at and edits or nil
+end
+
 ---Add to `actions` those on what is stopped, there only while it is.
 ---@param actions table<string, gin.Action>
 function M.add(actions)
@@ -127,6 +150,12 @@ function M.add(actions)
       fn = function(ctx)
         -- As it is now: another program may have taken it on since the read.
         local stopped = operation.read(ctx.host, ctx.meta.parsed.root)
+        local root = ctx.meta.parsed.root
+        local edits = stopped and settled(ctx, stopped.kind)
+        stopped = operation.read(ctx.host, root)
+        if stopped and edits and name ~= "abort" then
+          error("gin: git waits for the message; accept it or give it up first", 0)
+        end
         local words = stopped and WORDS[stopped.kind][name]
         if not stopped or not words then
           action.nothing(ctx, "gin: nothing is stopped here any more")
@@ -145,7 +174,24 @@ function M.add(actions)
         then
           return
         end
-        support.change(ctx, { words })
+        if stopped.kind == "bisect" then
+          local terms = operation.terms(ctx.host, ctx.meta.parsed.root)
+          support.change(ctx, { { words[1], terms[words[2]] or words[2] } })
+          return
+        end
+        local kept = aside.find(ctx)
+        if kept.giving_up then
+          action.nothing(ctx, "gin: the rebase is being given up already")
+          return
+        end
+        aside.take_on(ctx, kept)
+        if edits then
+          bridge.give_up(ctx.host, edits)
+          settled(ctx, stopped.kind)
+        end
+        support.change(ctx, { words }, function()
+          aside.give_back(ctx, kept)
+        end)
       end,
     }
   end

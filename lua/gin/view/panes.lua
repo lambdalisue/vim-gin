@@ -59,6 +59,7 @@ end
 ---@param side "left"|"right"
 ---@return string[]
 local function side_of(one, side)
+  conflict.refuse_unsure(one)
   return side == "left" and one.ours or one.theirs
 end
 
@@ -89,15 +90,66 @@ local function put_hunks(host, bufnr, side, hunks)
   end
 end
 
+---The conflict of `bufnr` that line `lnum` of the pane of `side` is a side
+---of. The text with every conflict resolved to that side is what the pane
+---has, but for the edits made, which a diff tells.
+---@param host gin.Host
+---@param bufnr integer
+---@param side "left"|"right"
+---@param beside string[] the lines of the pane of `side`
+---@param lnum integer
+---@return gin.Conflict?
+local function conflict_beside(host, bufnr, side, beside, lnum)
+  local lines, resolved, spans, from = host.lines(bufnr), {}, {}, 1
+  local function add(list, first, last)
+    for i = first, last do
+      resolved[#resolved + 1] = list[i]
+    end
+  end
+  for i, one in ipairs(conflicts_in(host, bufnr)) do
+    add(lines, from, one.first - 1)
+    local part = one[side == "left" and "ours" or "theirs"]
+    spans[i] = { one = one, first = #resolved + 1, last = #resolved + #part }
+    add(part, 1, #part)
+    from = one.last + 1
+  end
+  add(lines, from, #lines)
+  local first, last = lnum, lnum
+  for _, h in ipairs(hunk.diff(resolved, beside)) do
+    if h[3] + h[4] <= lnum then
+      first = first + h[2] - h[4]
+      last = first
+    elseif h[3] <= lnum then
+      first, last = h[1], h[1] + h[2] - 1
+    end
+  end
+  for _, span in ipairs(spans) do
+    -- A side with no lines counts from the line below it, as in a diff.
+    if first <= math.max(span.first, span.last) and span.first <= math.max(first, last) then
+      return span.one
+    end
+  end
+  return nil
+end
+
 ---Put the hunk at line `lnum` of the pane of `side` into the pane `bufnr`, as
----:diffput does; nothing where there is none.
+---:diffput does.
 ---@param host gin.Host
 ---@param bufnr integer
 ---@param side "left"|"right"
 ---@param lnum integer
 function M.put(host, bufnr, side, lnum)
   local lines = host.lines(M.side(host, bufnr, side))
-  put_hunks(host, bufnr, side, hunk.select(host.lines(bufnr), lines, lnum, lnum, true))
+  local one = conflict_beside(host, bufnr, side, lines, lnum)
+  if one then
+    host.replace_lines(bufnr, one.first, one.last, side_of(one, side))
+    return
+  end
+  local hunks = hunk.select(host.lines(bufnr), lines, lnum, lnum, true)
+  if #hunks == 0 then
+    host.echo("gin: no hunk on this line", "WarningMsg")
+  end
+  put_hunks(host, bufnr, side, hunks)
 end
 
 ---Get the hunks of the lines acted on from the pane of one side, as
@@ -126,6 +178,9 @@ local function get_both(ctx, reversed)
   local left = host.lines(M.side(host, bufnr, "left"))
   local right = host.lines(M.side(host, bufnr, "right"))
   local one = conflict.at(conflicts_in(host, bufnr), ctx.first)
+  if one then
+    conflict.refuse_unsure(one)
+  end
   local found = one and { result = { one.first, one.last }, left = one.ours, right = one.theirs }
     or hunk.at(left, host.lines(bufnr), right, ctx.first)
   if not found then

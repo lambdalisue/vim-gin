@@ -20,11 +20,14 @@ local LEAVE_TIMEOUT = 5000
 ---@field content string what the buffer shows first
 ---@field offered string what git wrote in the file
 ---@field mark? string what starts a comment in the file, for a commit message
+---@field cleanup? string commit.cleanup, for a commit message
 ---@field written? string what was handed back
 ---@field answered? boolean
+---@field bufnr? integer the buffer it is edited in
 
 ---One git command running.
 ---@class gin.BridgeSession
+---@field argv string[]
 ---@field root string
 ---@field edits gin.Edit[]
 ---@field asked boolean whether it asked for an editor
@@ -38,6 +41,7 @@ local LEAVE_TIMEOUT = 5000
 ---@field sessions table<gin.BridgeSession, true> the commands running
 ---@field drafts table<string, { offered: string, message: string }> by worktree root
 ---@field leaving? boolean the editor is exiting
+---@field ended (fun())[] what is to be done after the commands that ended since
 
 ---@type table<gin.Host, gin.BridgeState>
 local states = setmetatable({}, { __mode = "k" })
@@ -46,7 +50,7 @@ local states = setmetatable({}, { __mode = "k" })
 ---@return gin.BridgeState
 local function state(host)
   if not states[host] then
-    states[host] = { count = 0, edits = {}, sessions = {}, drafts = {} }
+    states[host] = { count = 0, edits = {}, sessions = {}, drafts = {}, ended = {} }
   end
   return states[host]
 end
@@ -72,7 +76,7 @@ local function open(gin, host, edit)
   if edit.answered then
     return
   end
-  local ok, err = pcall(gin.view, "editor", { edit.path }, {
+  local ok, opened = pcall(gin.view, "editor", { edit.path }, {
     cwd = edit.session.root,
     opener = "split",
     mods = "botright",
@@ -80,9 +84,10 @@ local function open(gin, host, edit)
   })
   if ok then
     edit.session.asked = true
+    edit.bufnr = opened
   else
     settle(host, edit, false)
-    host.echo(tostring(err), "ErrorMsg")
+    host.echo(tostring(opened), "ErrorMsg")
   end
 end
 
@@ -112,8 +117,11 @@ local function ask_edit(gin, host, session, request)
     settle(host, edit, false)
     return
   elseif text then
-    host.write_file(edit.path, text)
-    host.answer(edit.pipe, "done\n")
+    local written, err = pcall(host.write_file, edit.path, text)
+    if not written then
+      host.echo(tostring(err), "ErrorMsg")
+    end
+    settle(host, edit, written)
     return
   end
   s.edits[edit.id] = edit
@@ -124,25 +132,25 @@ local function ask_edit(gin, host, session, request)
   end
   local argv = { "config", "--get-regexp", "^(core\\.comment(char|string)|commit\\.cleanup)$" }
   gin.git(argv, { cwd = session.root }, function(result)
-    local cleanup
     edit.mark = "#"
     for name, value in result.stdout:gmatch("([^\n ]+) ([^\n]+)") do
       if name == "commit.cleanup" then
-        cleanup = value
+        edit.cleanup = value
       else
         edit.mark = value
       end
     end
+    edit.mark = draft.comment_mark(content, edit.mark)
     -- Offered in a comment, which any other cleanup would leave in.
-    local whole = (not cleanup or cleanup == "default" or cleanup == "strip")
+    local whole = not draft.keeps_comments(edit.cleanup)
       and require("gin.view.rewrite").split_message(host, session.root)
     if whole then
       edit.content =
         draft.quote(content, "The message of the commit being split:", whole, edit.mark)
     end
     local kept = s.drafts[session.root]
-    if kept and draft.message(content, edit.mark) == kept.offered then
-      edit.content = draft.restore(edit.content, kept.message, edit.mark)
+    if kept and draft.message(content, edit.mark, edit.cleanup) == kept.offered then
+      edit.content = draft.restore(edit.content, kept.message, edit.mark, edit.cleanup)
     end
     open(gin, host, edit)
   end)
@@ -176,8 +184,8 @@ local function keep_draft(host, session, code)
     drafts[session.root] = nil
   elseif edit.written then
     drafts[session.root] = {
-      offered = draft.message(edit.offered, edit.mark),
-      message = draft.message(edit.written, edit.mark),
+      offered = draft.message(edit.offered, edit.mark, edit.cleanup),
+      message = draft.message(edit.written, edit.mark, edit.cleanup),
     }
   end
 end
@@ -217,6 +225,7 @@ function M.start(host, argv, opts, on_exit)
   local s = state(host)
   ---@type gin.BridgeSession
   local session = {
+    argv = argv,
     root = git.cwd(host, opts.cwd),
     edits = {},
     asked = false,
@@ -261,7 +270,16 @@ function M.start(host, argv, opts, on_exit)
     if session.aborted then
       stderr = tool.strip_abort(stderr)
     end
-    on_exit({ code = result.code, stdout = result.stdout, stderr = stderr }, session.aborted)
+    local function finish()
+      on_exit({ code = result.code, stdout = result.stdout, stderr = stderr }, session.aborted)
+    end
+    -- An exiting Vim tells of no other process in here, and a git run and
+    -- waited for would hang it.
+    if s.leaving then
+      s.ended[#s.ended + 1] = finish
+    else
+      finish()
+    end
   end)
   return function()
     return session.asked
@@ -273,6 +291,45 @@ end
 ---@return table<gin.BridgeSession, true>
 function M.running(host)
   return state(host).sessions
+end
+
+---What the git running `command` in the worktree at `root` is at: "work", or
+---"edit" while it waits for the user to edit a file; nil when there is none.
+---@param host gin.Host
+---@param root string
+---@param command string such as "rebase"
+---@return "work"|"edit"|nil
+---@return gin.Edit[] edits those it waits for
+function M.at(host, root, command)
+  local found, edits = nil, {}
+  for session in pairs(M.running(host)) do
+    local at_it = false
+    for _, word in ipairs(session.argv) do
+      -- A pull may be either of what it ends with.
+      at_it = at_it or word == command or word == "pull"
+    end
+    if session.root == root and at_it then
+      found = found or "work"
+      for _, edit in ipairs(session.edits) do
+        if not edit.answered then
+          found, edits[#edits + 1] = "edit", edit
+        end
+      end
+    end
+  end
+  return found, edits
+end
+
+---Make git give `edits` up, and close their buffers.
+---@param host gin.Host
+---@param edits gin.Edit[]
+function M.give_up(host, edits)
+  for _, edit in ipairs(edits) do
+    settle(host, edit, false)
+    if edit.bufnr and host.buffer_name(edit.bufnr) then
+      host.wipe(edit.bufnr)
+    end
+  end
 end
 
 ---What the buffer of the edit `id` shows first.
@@ -299,6 +356,10 @@ function M.accept(host, id, text)
   host.write_file(edit.path, text)
   edit.written = text
   settle(host, edit, true)
+  -- git gives the commit up for an empty message, as the user meant it to.
+  if edit.mark and draft.message(text, edit.mark, edit.cleanup) == "" then
+    edit.session.aborted = true
+  end
 end
 
 ---Make git give the edit `id` up, unless it was accepted.
@@ -309,6 +370,24 @@ function M.abort(host, id)
   if edit then
     settle(host, edit, false)
   end
+end
+
+---Tell of a git that ended while the editor exits, and whether there was one.
+---@param host gin.Host
+---@return boolean
+function M.tell(host)
+  local finish = table.remove(state(host).ended, 1)
+  if finish then
+    finish()
+  end
+  return finish ~= nil
+end
+
+---Whether there is one to tell of.
+---@param host gin.Host
+---@return boolean
+function M.has_ended(host)
+  return state(host).ended[1] ~= nil
 end
 
 ---Give up everything git waits for, as the editor exits, and let the git
@@ -324,10 +403,14 @@ function M.leave(host)
   for _, edit in ipairs(asked) do
     settle(host, edit, false)
   end
-  if next(M.running(host)) then
+  while next(M.running(host)) or M.has_ended(host) do
     host.wait(LEAVE_TIMEOUT, function()
-      return next(M.running(host)) == nil
+      return M.has_ended(host)
     end)
+    local ok, told = pcall(M.tell, host)
+    if ok and not told then
+      return
+    end
   end
 end
 

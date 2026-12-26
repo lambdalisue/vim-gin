@@ -187,6 +187,31 @@ function M.render(bufnr, content)
   restore()
 end
 
+-- What is told of jobs that ended, until a timer or the exit of Vim does.
+---@type table<integer, fun()>
+local untold = {}
+local last_id = 0
+
+---Call `fn` outside of any callback of a job: Vim may tell nothing of a job
+---started and waited for within one.
+---@param fn fun()
+local function tell_later(fn)
+  last_id = last_id + 1
+  local id = last_id
+  untold[id] = fn
+  M.defer(0, function()
+    local told = untold[id]
+    untold[id] = nil
+    if told then
+      told()
+    end
+  end)
+end
+
+local function is_exiting()
+  return vim.fn.eval("v:exiting is v:null") ~= 1
+end
+
 function M.run(argv, opts, on_exit)
   -- Through a file, as a NUL that comes to a callback is a newline there.
   local stdout_file = vim.fn.tempname()
@@ -217,14 +242,12 @@ function M.run(argv, opts, on_exit)
       end
       vim.fn.delete(stdout_file)
       local result = { code = code, stdout = stdout or "", stderr = table.concat(stderr) }
-      -- Vim may tell nothing of a job started and waited for within the
-      -- callback of another, and runs no timers any more as it exits.
-      if vim.fn.eval("v:exiting is v:null") == 1 then
-        M.defer(0, function()
+      if is_exiting() then
+        on_exit(result)
+      else
+        tell_later(function()
           on_exit(result)
         end)
-      else
-        on_exit(result)
       end
     end
   end
@@ -251,7 +274,7 @@ function M.run(argv, opts, on_exit)
   if opts.cwd then
     -- job_start rejects a missing directory with E475 and never calls back.
     if vim.fn.isdirectory(opts.cwd) ~= 1 then
-      M.defer(0, function()
+      tell_later(function()
         on_exit({ code = -1, stdout = "", stderr = "gin: no such directory: " .. opts.cwd })
       end)
       return
@@ -276,6 +299,13 @@ end
 
 function M.wait(timeout, cond)
   local start = vim.fn.reltime()
+  -- Vim runs no timers any more as it exits.
+  local id, tell = next(untold)
+  while id and tell and is_exiting() do
+    untold[id] = nil
+    tell()
+    id, tell = next(untold)
+  end
   while not cond() do
     if vim.fn.reltimefloat(vim.fn.reltime(start)) * 1000 >= timeout then
       return false

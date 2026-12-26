@@ -331,6 +331,23 @@ describe("gin.bridge.leave", function()
     assert.same({}, host.opened)
   end)
 
+  it("goes on after a git only once it no longer waits", function()
+    local host = setup()
+    local waiting, told = false, nil
+    bridge.start(host, { "rebase" }, {}, function(result)
+      told = { result.code, waiting }
+    end)
+    host.results = { { code = 1, stdout = "", stderr = "" } }
+    local wait = host.wait
+    host.wait = function(...)
+      waiting = true
+      wait(...)
+      waiting = false
+    end
+    bridge.leave(host)
+    assert.same({ 1, false }, told)
+  end)
+
   it("waits for nothing when no git is running", function()
     local host = setup()
     host.wait = function()

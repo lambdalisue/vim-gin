@@ -3,6 +3,7 @@
 
 local action = require("gin.action")
 local conflict = require("gin.conflict")
+local chaperon = require("gin.command.chaperon")
 local index = require("gin.index")
 local panes = require("gin.view.panes")
 local support = require("gin.view.support")
@@ -14,8 +15,10 @@ panes.actions(actions, "OURS", "THEIRS")
 ---merge.conflictStyle asks for it.
 ---@param ctx gin.ActionContext
 ---@param one gin.Conflict
+---@param conflicts gin.Conflict[] every one of the buffer
 ---@return string[]
-local function base_of(ctx, one)
+local function base_of(ctx, one, conflicts)
+  conflict.refuse_unsure(one)
   if one.base then
     return one.base
   end
@@ -31,19 +34,20 @@ local function base_of(ctx, one)
   for line in told:gmatch("([^\n]*)\n") do
     lines[#lines + 1] = ctx.meta.data.crlf and line:gsub("\r$", "") or line
   end
-  return conflict.base_of(one, conflict.parse(lines))
+  return conflict.base_among(one, conflicts, conflict.parse(lines))
     or error("gin: git does not tell the base; set merge.conflictStyle to diff3 for it", 0)
 end
 
 actions["diffget-base"] = {
   desc = "take what both sides of the conflict of the line started from",
   fn = function(ctx)
-    local one = conflict.at(conflict.parse(ctx.host.lines(ctx.bufnr)), ctx.first)
+    local conflicts = conflict.parse(ctx.host.lines(ctx.bufnr))
+    local one = conflict.at(conflicts, ctx.first)
     if not one then
       action.nothing(ctx, "gin: no conflict on this line")
       return
     end
-    ctx.host.replace_lines(ctx.bufnr, one.first, one.last, base_of(ctx, one))
+    ctx.host.replace_lines(ctx.bufnr, one.first, one.last, base_of(ctx, one, conflicts))
   end,
 }
 
@@ -58,19 +62,29 @@ return {
   filetype = "gin-chaperon",
   editable = true,
   content = true,
-  source = function(host, parsed)
-    return host.read_file(parsed.root .. "/" .. parsed.argv[1]) or ""
+  fetch = function(gin, parsed, _, on_exit, host)
+    local ok, text = pcall(chaperon.read, gin, host, parsed.root, parsed.argv[1])
+    if ok then
+      on_exit({ code = 0, stdout = text, stderr = "" }, { read = text })
+    else
+      on_exit({ code = 1, stdout = "", stderr = text .. "\n" })
+    end
   end,
   detect = function(meta)
     return meta.parsed.argv[1]
   end,
-  write = function(_, host, bufnr, parsed)
+  write = function(gin, host, bufnr, parsed)
     local meta = require("gin.view").meta(host, bufnr)
     if not meta then
       error("gin: the buffer is still being read", 0)
     end
     local file = parsed.root .. "/" .. parsed.argv[1]
-    host.write_file(file, index.text(host.lines(bufnr), meta.data))
+    if chaperon.read(gin, host, parsed.root, parsed.argv[1]) ~= meta.data.read then
+      error(("gin: %s changed since it was read; :e! reads it again"):format(parsed.argv[1]), 0)
+    end
+    local text = index.text(host.lines(bufnr), meta.data)
+    host.write_file(file, text)
+    meta.data.read = text
     host.mark_saved(bufnr)
     host.doautocmd("GinCommandPost")
     panes.leave(host, bufnr, panes.status_of(host, parsed.root))

@@ -213,12 +213,7 @@ local function add_commits(actions)
       fn = function(ctx)
         local root = ctx.meta.parsed.root
         local ids = selection.list(ctx.host, root)
-        if #ids == 0 then
-          -- A list has the newest at the top, and the oldest comes first.
-          for _, id in ipairs(M.ids(ctx)) do
-            table.insert(ids, 1, id)
-          end
-        end
+        ids = support.in_order(ctx, #ids > 0 and ids or M.ids(ctx))
         support.change(ctx, { support.join({ "cherry-pick" }, def[2], ids) }, function(result)
           if result.code == 0 then
             selection.clear(ctx.host, root)
@@ -232,13 +227,18 @@ local function add_commits(actions)
     desc = "commit the opposite of the commits",
     changes = true,
     fn = function(ctx)
-      local commands = {}
-      for i, id in ipairs(M.ids(ctx)) do
+      local ids, merges = {}, 0
+      for _, id in ipairs(support.in_order(ctx, M.ids(ctx))) do
+        table.insert(ids, 1, id)
         local second = { "rev-parse", "--verify", "--quiet", id .. "^2" }
-        local merge = support.query(ctx, second).code == 0
-        commands[i] = support.join({ "revert" }, merge and { "--mainline=1" } or {}, { id })
+        merges = merges + (support.query(ctx, second).code == 0 and 1 or 0)
       end
-      support.change(ctx, commands)
+      if merges > 0 and merges < #ids then
+        error("gin: git reverts merges and other commits apart; choose one kind", 0)
+      end
+      -- All at once, so that the rest go on after a conflict in one.
+      local mainline = merges > 0 and { "--mainline=1" } or {}
+      support.change(ctx, { support.join({ "revert" }, mainline, ids) })
     end,
   }
 end

@@ -55,4 +55,29 @@ base
     assert.same({ "was" }, conflict.base_of(one, told))
     assert.is_nil(conflict.base_of({ ours = { "z" }, theirs = { "y" } }, told))
   end)
+
+  it("tells the bases of conflicts alike apart by their order, while all are there", function()
+    local function one()
+      return { ours = { "x" }, theirs = { "y" } }
+    end
+    local all = { one(), one() }
+    local told = {
+      { ours = { "x" }, theirs = { "y" }, base = { "1" } },
+      { ours = { "x" }, theirs = { "y" }, base = { "2" } },
+    }
+    assert.same({ "1" }, conflict.base_among(all[1], all, told))
+    assert.same({ "2" }, conflict.base_among(all[2], all, told))
+    assert.is_nil(conflict.base_among(all[2], { all[2] }, told))
+    told[2].base = { "1" }
+    assert.same({ "1" }, conflict.base_among(all[2], { all[2] }, told))
+  end)
+
+  it("tells when a side holds a line like a marker", function()
+    local function unsure(text)
+      return conflict.parse(lines(text))[1].unsure
+    end
+    assert.is_nil(unsure("<<<<<<< a\nx\n=======\ny\n>>>>>>> b\n"))
+    assert.is_true(unsure("<<<<<<< a\nT\n=======\nx\n=======\ny\n>>>>>>> b\n"))
+    assert.is_true(unsure("<<<<<<< a\nT\n=======\n||||||| c\n=======\ny\n>>>>>>> b\n"))
+  end)
 end)

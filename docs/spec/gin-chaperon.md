@@ -16,10 +16,15 @@ The pane in the middle, OUTPUT, is edited to hold the result:
 
 On a conflict each of them replaces all of it, markers included. Elsewhere
 they take a hunk, as in `gin-patch.md`, and `dob` does nothing. `dp` in a pane
-on a side puts its hunk, or its side of the conflict, into the middle.
+on a side puts its hunk, or its side of the conflict, into the middle. Where a
+side holds a line like a marker, such as the `=======` under a heading, the
+sides cannot be told apart, and all of them refuse to take one.
 
 `:w` in the middle writes the file, closes the panes and goes back to the
 status they were opened from. It does not mark the conflict resolved: `x` in
-the status does.
+the status does. It refuses when the file changed since it was read, or is in
+no conflict any more: what was resolved elsewhere is not written over.
+
+A symbolic link and a binary file are refused, having no text to choose from.
 
 A file one side deleted has an empty pane on that side.

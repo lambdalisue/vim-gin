@@ -9,6 +9,7 @@ local M = {}
 ---@field ours string[]
 ---@field theirs string[]
 ---@field base? string[] nil where git left it out
+---@field unsure? boolean a side holds a line like a marker, so that where the sides part cannot be told
 ---@field labels { ours: string, theirs: string } what the markers call the sides
 
 ---The character a marker line is made of, how many, and what it says. The
@@ -57,6 +58,9 @@ local function read(lines, first, length, label)
       found.last, found.labels.theirs = lnum, says
       return found
     else
+      -- Without the base the first of such lines ends the side on the left,
+      -- whichever of them git wrote.
+      found.unsure = found.unsure or char == "=" and says == "" or char == "|" or nil
       section[#section + 1] = lines[lnum]
     end
   end
@@ -109,6 +113,54 @@ local function holds(lines, at, part)
     end
   end
   return true
+end
+
+---Refuse to take `one` apart where its sides cannot be told.
+---@param one gin.Conflict
+function M.refuse_unsure(one)
+  if one.unsure then
+    error("gin: a side of the conflict has a line like its markers; edit it by hand", 0)
+  end
+end
+
+---@param one gin.Conflict
+---@param other gin.Conflict
+---@return boolean
+local function same(one, other)
+  return #one.ours == #other.ours
+    and #one.theirs == #other.theirs
+    and holds(one.ours, 0, other.ours)
+    and holds(one.theirs, 0, other.theirs)
+end
+
+---The base of the conflict `one` of `conflicts`, found among `told`, as
+---`base_of` does; nil as well where several are the same with other bases,
+---and `conflicts` lacks some of them, as nothing tells which it is then.
+---@param one gin.Conflict
+---@param conflicts gin.Conflict[]
+---@param told gin.Conflict[]
+---@return string[]?
+function M.base_among(one, conflicts, told)
+  local at, count = 0, 0
+  for _, other in ipairs(conflicts) do
+    if same(one, other) then
+      count = count + 1
+      at = other == one and count or at
+    end
+  end
+  local bases, differ = {}, false
+  for _, other in ipairs(told) do
+    local base = M.base_of(one, { other })
+    if base then
+      bases[#bases + 1] = base
+      local first = bases[1]
+      differ = differ or #base ~= #first or not holds(base, 0, first)
+    end
+  end
+  if differ then
+    return #bases == count and bases[at] or nil
+  end
+  return bases[1]
 end
 
 ---The base of the conflict `one`, found among `told`, the same conflicts as

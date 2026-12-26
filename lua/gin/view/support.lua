@@ -85,6 +85,30 @@ function M.ask(ctx, argv)
   return (result.stdout:gsub("\n$", ""))
 end
 
+---The commits `ids` in the order they were made, each after its parents.
+---@param ctx gin.ActionContext
+---@param ids string[]
+---@return string[]
+function M.in_order(ctx, ids)
+  if not ids[2] then
+    return ids
+  end
+  local wanted, ordered = {}, {}
+  for _, id in ipairs(ids) do
+    wanted[id] = true
+  end
+  -- What is before them all need not be gone through.
+  local base = M.query(ctx, M.join({ "merge-base", "--octopus" }, ids))
+  local since = base.code == 0 and { "--not", base.stdout:match("^%x+") .. "^@" } or {}
+  local argv = M.join({ "rev-list", "--topo-order", "--reverse" }, ids, since)
+  for id in M.ask(ctx, argv):gmatch("%x+") do
+    if wanted[id] then
+      ordered[#ordered + 1] = id
+    end
+  end
+  return ordered
+end
+
 ---Run each of `commands` in turn, quietly, as the views read again show the
 ---result, up to the first that fails.
 ---@param ctx gin.ActionContext

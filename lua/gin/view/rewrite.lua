@@ -4,6 +4,8 @@
 -- alone moves the commits, and stops the way the user knows when it must.
 
 local action = require("gin.action")
+local aside = require("gin.view.aside")
+local bridge = require("gin.bridge")
 local operation = require("gin.operation")
 local selection = require("gin.selection")
 local support = require("gin.view.support")
@@ -26,8 +28,22 @@ local function maybe(ctx, argv)
   return result.code == 0 and result.stdout:match("^[^\n]+") or nil
 end
 
----The first of the commits `ids` made, or the last one before them all when
----they are not on one line; an error unless HEAD has them all.
+---Refuse to go on while git is in the middle of something.
+---@param ctx gin.ActionContext
+local function refuse_stopped(ctx)
+  -- One just started does not show as going on yet.
+  if bridge.at(ctx.host, ctx.meta.parsed.root, "rebase") == "work" then
+    error("gin: git is still at work here", 0)
+  end
+  local now = going_on(ctx)
+  if now then
+    error(("gin: %s is going on; continue or abort it first"):format(operation.label(now)), 0)
+  end
+end
+
+---The commit to make all of `ids` again from: the first of them made, or the
+---last one before them all when they are not on one line; an error unless
+---HEAD has them all.
 ---@param ctx gin.ActionContext
 ---@param ids string[]
 ---@return string
@@ -53,28 +69,49 @@ local function clear_selection(ctx)
   view.show_selected_of(ctx.host, root)
 end
 
+---The files of HEAD, as one ID.
+---@param ctx gin.ActionContext
+---@return string?
+local function tree(ctx)
+  return maybe(ctx, { "rev-parse", "--verify", "--quiet", "HEAD^{tree}" })
+end
+
+-- How long to wait for what git had changed to be told, in milliseconds.
+local PATIENCE = 5000
+
+---Tell the changes of tracked files, staged or not.
+---@param ctx gin.ActionContext
+---@param on_done fun(changes?: string) nil when git failed
+local function changes(ctx, on_done)
+  local argv = { "status", "--porcelain=v2", "--untracked-files=no" }
+  ctx.gin.git(argv, { cwd = ctx.meta.parsed.root }, function(result)
+    on_done(result.code == 0 and result.stdout or nil)
+  end)
+end
+
+---@class gin.RewriteOptions
+---@field changes_files? boolean HEAD is meant to come out with other files
+---@field fixup? string the commit made for it alone, which the user agreed to already
+
 ---Run an interactive rebase through the commits `ids`, its list of steps
 ---made anew by `edit`, once the user agreed to it where others may have the
 ---commits. When the user gives up a message it asks for, everything goes
 ---back to where it was.
 ---@param ctx gin.ActionContext
 ---@param ids string[]
+---@param opts gin.RewriteOptions
 ---@param edit fun(text: string): string
 ---@param on_done? fun() called once it ended or stopped well
-function M.run(ctx, ids, edit, on_done)
-  local now = going_on(ctx)
-  if now then
-    error(("gin: %s is going on; continue or abort it first"):format(operation.label(now)), 0)
-  end
+function M.run(ctx, ids, opts, edit, on_done)
+  refuse_stopped(ctx)
   local first = oldest(ctx, ids)
-  if not support.may_rewrite(ctx, { first }) then
+  if not opts.fixup and not support.may_rewrite(ctx, { first }) then
     return
   end
   local parent = maybe(ctx, { "rev-parse", "--verify", "--quiet", first .. "^" })
   local range = parent and parent .. "..HEAD" or "HEAD"
   local merges = support.ask(ctx, { "rev-list", "--count", "--merges", range }) ~= "0"
-  local stash = { "rev-parse", "--verify", "--quiet", "refs/stash" }
-  local stashed = maybe(ctx, stash)
+  local kept, files = aside.take(ctx, opts.fixup), tree(ctx)
   local argv = support.join(
     -- What of the user's settings would change the list of steps.
     { "-c", "rebase.abbreviateCommands=false", "-c", "rebase.missingCommitsCheck=ignore" },
@@ -83,29 +120,63 @@ function M.run(ctx, ids, edit, on_done)
     { parent or "--root" }
   )
   local root = ctx.meta.parsed.root
+  -- What git itself had changed when it asked last: a squash is staged then.
+  ---@type string?
+  local asked = ""
   ctx.gin.command(argv, {
     cwd = root,
     quiet = true,
     edit = function(path, text)
-      return path:find("/git%-rebase%-todo$") and edit(text) or nil
+      if not path:find("/git%-rebase%-todo$") then
+        asked = nil
+        -- Not waited for: Vim hears of no other process in here.
+        changes(ctx, function(told)
+          asked = told
+        end)
+        return nil
+      end
+      aside.tie(ctx, kept)
+      return edit(text)
     end,
   }, function(result, given_up)
     if result.code ~= 0 then
-      if given_up and going_on(ctx) then
-        ctx.gin.command({ "rebase", "--abort" }, { cwd = root, quiet = true })
+      if kept.taken_on then
+        return
+      elseif given_up and going_on(ctx) then
+        local now
+        changes(ctx, function(told)
+          now = told
+        end)
+        ctx.host.wait(PATIENCE, function()
+          return now ~= nil and asked ~= nil
+        end)
+        -- Written while the message was open, it is nowhere else.
+        if not now or now ~= asked then
+          aside.give_back(ctx, kept)
+          ctx.host.echo(
+            "gin: the rebase waits, as files changed meanwhile; abort in :GinStatus loses them",
+            "WarningMsg"
+          )
+          return
+        end
+        kept.giving_up = true
+        ctx.gin.command({ "rebase", "--abort" }, { cwd = root, quiet = true }, function()
+          kept.giving_up = nil
+          aside.give_back(ctx, kept)
+        end)
+      else
+        aside.give_back(ctx, kept)
       end
       return
     end
     clear_selection(ctx)
-    if maybe(ctx, stash) ~= stashed then
+    if merges and not opts.changes_files and not going_on(ctx) and tree(ctx) ~= files then
       ctx.host.echo(
-        "gin: what was not committed conflicts with the rewritten commits; it waits in :GinStash",
+        "gin: a merge made again came out with other files than before; :GinReflog has the old one",
         "WarningMsg"
       )
     end
-    if on_done then
-      on_done()
-    end
+    aside.give_back(ctx, kept, on_done)
   end)
 end
 
@@ -116,7 +187,7 @@ local function head(ctx)
 end
 
 ---Join commits, by `command`: those of the lines to the selected one, or
----without one, several lines to the first of them made and one to its
+---without one, several lines to the first of them made, and one to its
 ---parent.
 ---@param ctx gin.ActionContext
 ---@param ids string[]
@@ -128,7 +199,7 @@ local function join(ctx, ids, command)
   end
   local target = selected[1]
   if not target and ids[2] then
-    target = oldest(ctx, ids)
+    target = support.in_order(ctx, ids)[1]
   elseif not target then
     target = maybe(ctx, { "rev-parse", "--verify", "--quiet", ids[1] .. "^" })
       or error("gin: the first commit has none before it to be joined to", 0)
@@ -142,7 +213,7 @@ local function join(ctx, ids, command)
   if #joined == 0 then
     error("gin: a commit cannot be joined to itself", 0)
   end
-  M.run(ctx, all, function(text)
+  M.run(ctx, all, {}, function(text)
     return todo.join(text, joined, target, command)
   end)
 end
@@ -184,7 +255,7 @@ local function split(ctx, id, opener)
     error(("gin: %s cannot be split"):format(count == 0 and "the first commit" or "a merge"), 0)
   end
   local message = support.ask(ctx, { "log", "-1", "--format=%B", id })
-  M.run(ctx, { id }, function(text)
+  M.run(ctx, { id }, { changes_files = true }, function(text)
     return todo.set(text, { id }, "edit")
   end, function()
     local root = ctx.meta.parsed.root
@@ -233,14 +304,17 @@ function M.add(actions, ids_of)
         end
         return
       end
+      refuse_stopped(ctx)
       oldest(ctx, { id })
       if not support.may_rewrite(ctx, { id }) then
         return
       end
+      -- Known by the last commit, which is another after this.
+      aside.save_left(ctx.gin, ctx.host, ctx.meta.parsed.root)
       support.change(ctx, { { "commit", "--quiet", "--fixup=" .. id } }, function(result)
         if result.code == 0 then
           local made = head(ctx)
-          M.run(ctx, { id, made }, function(text)
+          M.run(ctx, { id, made }, { fixup = made }, function(text)
             return todo.join(text, { made }, id, "fixup")
           end)
         end
@@ -259,7 +333,7 @@ function M.add(actions, ids_of)
         end
         return
       end
-      M.run(ctx, { id }, function(text)
+      M.run(ctx, { id }, {}, function(text)
         return todo.set(text, { id }, "reword")
       end)
     end,
@@ -269,7 +343,7 @@ function M.add(actions, ids_of)
     changes = true,
     fn = function(ctx)
       local ids = ids_of(ctx)
-      M.run(ctx, ids, function(text)
+      M.run(ctx, ids, { changes_files = true }, function(text)
         return todo.set(text, ids, "drop")
       end)
     end,

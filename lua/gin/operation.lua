@@ -62,6 +62,18 @@ function M.read(host, root)
   return nil
 end
 
+---What the bisection going on in the worktree at `root` calls a commit
+---before the change looked for, and one after it.
+---@param host gin.Host
+---@param root string
+---@return { good: string, bad: string }
+function M.terms(host, root)
+  local path = M.directory(host, root) .. "/BISECT_TERMS"
+  local content = host.is_file(path) and host.read_file(path) or ""
+  local bad, good = content:match("^([^\n]+)\n([^\n]+)")
+  return { good = good or "good", bad = bad or "bad" }
+end
+
 ---@param operation gin.Operation
 ---@return string
 function M.label(operation)

@@ -233,6 +233,19 @@ return {
     end,
   },
   {
+    "tells of a git waited for as the editor exits",
+    function()
+      local dir = repository()
+      h.editor("let g:gin_test = 1", {
+        "source " .. vim.fn.fnameescape(vim.fn.eval("g:gin_test_root")) .. "/plugin/gin.vim",
+        "autocmd VimLeavePre * Gin ++wait tag one",
+        "autocmd VimLeavePre * Gin ++wait tag two",
+        "qall!",
+      })
+      h.eq("one\ntwo\n", h.git(dir, "tag"))
+    end,
+  },
+  {
     "lets a commit finish when the editor exits right after writing its message",
     function()
       local dir = repository()

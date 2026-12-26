@@ -55,6 +55,32 @@ describe("gin.hunk.diff", function()
   end)
 end)
 
+describe("gin.hunk.diff of long texts", function()
+  local function numbered(prefix, count)
+    local lines = {}
+    for i = 1, count do
+      lines[i] = prefix .. i
+    end
+    return lines
+  end
+
+  it("is done in a moment where every line differs", function()
+    local start = os.clock()
+    assert.same({ { 1, 5000, 1, 5000 } }, hunk.diff(numbered("a", 5000), numbered("b", 5000)))
+    assert.is_true(os.clock() - start < 2)
+  end)
+
+  it("still finds the lines that stay between many that do not", function()
+    local a, b, expected = {}, {}, {}
+    for i = 1, 2000 do
+      a[#a + 1], b[#b + 1] = "a" .. i, "b" .. i
+      a[#a + 1], b[#b + 1] = "same" .. i, "same" .. i
+      expected[i] = { 2 * i - 1, 1, 2 * i - 1, 1 }
+    end
+    assert.same(expected, hunk.diff(a, b))
+  end)
+end)
+
 describe("gin.hunk.at", function()
   local LEFT = { "a", "b", "c", "d" }
   local RIGHT = { "a", "B", "c", "D" }
