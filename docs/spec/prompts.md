@@ -15,7 +15,8 @@ filetype it has as a file.
 
 - Writing the buffer, as with `:w` or `:wq`, accepts it: git goes on with what
   was written, and the buffer goes away.
-- Closing the buffer without writing it, as with `:q`, gives it up: git is
+- Closing the buffer without writing it gives it up, as with `:q`, and with
+  `:x` or `ZZ` too when nothing was changed, as they write nothing then: git is
   told that the editor failed. What git makes of that is up to git; it commits
   nothing, for one.
 - Exiting the editor gives up as well, and so does the editor being killed.

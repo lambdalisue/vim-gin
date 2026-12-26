@@ -3,6 +3,7 @@
 local action = require("gin.action")
 local browse = require("gin.command.browse")
 local selection = require("gin.selection")
+local rewrite = require("gin.view.rewrite")
 local support = require("gin.view.support")
 local view = require("gin.view")
 
@@ -249,6 +250,8 @@ function M.add(actions)
   add_names(actions)
   add_moves(actions)
   add_commits(actions)
+  rewrite.add(actions, M.ids)
+  rewrite.add_joins(actions, id_of)
   browse.add(actions, function(ctx)
     return { rev = id_of(ctx), commit = true }
   end)

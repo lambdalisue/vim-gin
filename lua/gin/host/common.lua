@@ -101,14 +101,13 @@ end
 ---@param names string[]
 ---@param defaults? { view: string, keys: { [1]: string, [2]: string, [3]?: string }[], motions?: { [1]: string, [2]: string, [3]: string }[] }
 ---@param list fun(value: any): any[]
----@param to_list fun(items: any[]): any
-function M.define_actions(bufnr, names, defaults, list, to_list)
+function M.define_actions(bufnr, names, defaults, list)
   local winid = list(vim.fn.win_findbuf(bufnr))[1]
   if not winid then
     -- Kept on the Lua side rather than written into the autocmd: `defaults`
     -- nests lists, which would come back from Vim script as editor lists.
     waiting[bufnr] = function()
-      M.define_actions(bufnr, names, defaults, list, to_list)
+      M.define_actions(bufnr, names, defaults, list)
     end
     M.ex(
       ("autocmd BufWinEnter <buffer=%d> ++once call luaeval("):format(bufnr)
@@ -181,7 +180,6 @@ function M.define_actions(bufnr, names, defaults, list, to_list)
       map(key, key[2])
     end
   end
-  vim.fn.setbufvar(bufnr, "gin_actions", to_list(names))
 end
 
 ---The lines of `bufnr`.
@@ -846,6 +844,29 @@ function M.selected_column(bufnr, count, column, list)
   vim.fn.setbufvar(bufnr, "gin_selected_column", width)
   M.wrap_after_annotation(bufnr, list)
   return texts
+end
+
+---Make the `count` lines above the first of `bufnr` show in every window that
+---is at its top, which editors do not do by themselves. Called without
+---`count` for a window shown later.
+---@param bufnr integer
+---@param list fun(value: any): any[]
+---@param count? integer
+function M.show_banner(bufnr, list, count)
+  if count then
+    vim.fn.setbufvar(bufnr, "gin_banner", count)
+  end
+  count = tonumber(vim.fn.getbufvar(bufnr, "gin_banner", 0)) or 0
+  if count > 0 then
+    for _, winid in ipairs(list(vim.fn.win_findbuf(bufnr))) do
+      vim.fn.win_execute(
+        winid,
+        ("if line('w0') == 1 | call winrestview({'topline': 1, 'topfill': %d}) | endif"):format(
+          count
+        )
+      )
+    end
+  end
 end
 
 ---The first window showing `bufnr`, if any.

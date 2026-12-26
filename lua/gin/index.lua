@@ -90,7 +90,19 @@ local function check(result)
   return result
 end
 
----The text `lines` stand for, ended as the file was read. The same lines as
+---The text `lines` stand for, ended as the file was read.
+---@param lines string[]
+---@param ends { no_eol?: boolean, crlf?: boolean }
+---@return string
+function M.text(lines, ends)
+  if #lines == 0 then
+    return ""
+  end
+  local eol = ends.crlf and "\r\n" or "\n"
+  return table.concat(lines, eol) .. (ends.no_eol and "" or eol)
+end
+
+---The text `lines` stand for, as above. The same lines as
 ---the file of the worktree has end as they do there, so that taking all of
 ---its change leaves none behind.
 ---@param host gin.Host
@@ -99,19 +111,14 @@ end
 ---@param ends { no_eol?: boolean, crlf?: boolean }
 ---@return string
 local function text_of(host, file, lines, ends)
-  if #lines == 0 then
-    return ""
-  end
-  local eol = ends.crlf and "\r\n" or "\n"
-  local text = table.concat(lines, eol)
   local there = host.read_file(file)
-  local no_eol = ends.no_eol
-  if there == text then
-    no_eol = true
-  elseif there == text .. eol then
-    no_eol = false
+  for _, no_eol in ipairs({ true, false }) do
+    local text = M.text(lines, { crlf = ends.crlf, no_eol = no_eol })
+    if there == text then
+      return text
+    end
   end
-  return no_eol and text or text .. eol
+  return M.text(lines, ends)
 end
 
 ---Make the index hold `lines` for `path`, unless it holds something else by

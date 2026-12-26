@@ -128,10 +128,12 @@ function M.cursor_moved(bufnr)
 end
 
 ---Make the lines of a gin:// buffer shown in a window wrap after its
----annotation there, as wide as it was last read (BufWinEnter).
+---annotation there, as wide as it was last read, and its banner show
+---(BufWinEnter).
 ---@param bufnr integer
 function M.buffer_shown(bufnr)
   report(require("gin.host.common").wrap_after_annotation, bufnr, host.list)
+  report(require("gin.host.common").show_banner, bufnr, host.list)
 end
 
 ---Show the detail panel again in a gin:// buffer's window entered

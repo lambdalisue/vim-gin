@@ -38,6 +38,7 @@ message, its author and date, its branches and tags, and its files.
 | `o` | make a branch there and switch to it |
 | `gB` | move a branch there |
 | `p` | make the selected commits, or else the one here, again on HEAD |
+| `J`, `cw`, `dd`, `gS` | join, reword, drop or split the commit (`gin-rewrite.md`) |
 | `yy` | yank the ID |
 
 The other actions are chosen by name with `a`: `revert`, `reset`,

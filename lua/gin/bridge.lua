@@ -29,6 +29,7 @@ local LEAVE_TIMEOUT = 5000
 ---@field edits gin.Edit[]
 ---@field asked boolean whether it asked for an editor
 ---@field aborted boolean whether the user gave up an edit
+---@field edit? fun(path: string, text: string): string? edits a file without the user
 
 ---@class gin.BridgeState
 ---@field prefix? string where the helpers make their pipes
@@ -102,19 +103,46 @@ local function ask_edit(gin, host, session, request)
     content = content,
     offered = content,
   }
+  local edited, text = true, nil
+  if session.edit then
+    edited, text = pcall(session.edit, edit.path, content)
+  end
+  if not edited then
+    host.echo(tostring(text), "ErrorMsg")
+    settle(host, edit, false)
+    return
+  elseif text then
+    host.write_file(edit.path, text)
+    host.answer(edit.pipe, "done\n")
+    return
+  end
   s.edits[edit.id] = edit
   session.edits[#session.edits + 1] = edit
   if not edit.path:find("/COMMIT_EDITMSG$") then
     open(gin, host, edit)
     return
   end
-  local argv = { "config", "--get-regexp", "^core\\.comment(char|string)$" }
+  local argv = { "config", "--get-regexp", "^(core\\.comment(char|string)|commit\\.cleanup)$" }
   gin.git(argv, { cwd = session.root }, function(result)
-    edit.mark = result.stdout:match("([^\n]*)\n$")
-    edit.mark = edit.mark and edit.mark:match("^%S+ (.+)$") or "#"
+    local cleanup
+    edit.mark = "#"
+    for name, value in result.stdout:gmatch("([^\n ]+) ([^\n]+)") do
+      if name == "commit.cleanup" then
+        cleanup = value
+      else
+        edit.mark = value
+      end
+    end
+    -- Offered in a comment, which any other cleanup would leave in.
+    local whole = (not cleanup or cleanup == "default" or cleanup == "strip")
+      and require("gin.view.rewrite").split_message(host, session.root)
+    if whole then
+      edit.content =
+        draft.quote(content, "The message of the commit being split:", whole, edit.mark)
+    end
     local kept = s.drafts[session.root]
     if kept and draft.message(content, edit.mark) == kept.offered then
-      edit.content = draft.restore(content, kept.message, edit.mark)
+      edit.content = draft.restore(edit.content, kept.message, edit.mark)
     end
     open(gin, host, edit)
   end)
@@ -179,7 +207,7 @@ end
 ---after.
 ---@param host gin.Host
 ---@param argv string[]
----@param opts gin.GitOptions
+---@param opts gin.GitOptions|{ edit?: fun(path: string, text: string): string? }
 ---@param on_exit fun(result: gin.RunResult, aborted: boolean) `aborted` when the user gave up what git asked for
 ---@return fun(): boolean asked
 function M.start(host, argv, opts, on_exit)
@@ -188,7 +216,13 @@ function M.start(host, argv, opts, on_exit)
   end)
   local s = state(host)
   ---@type gin.BridgeSession
-  local session = { root = git.cwd(host, opts.cwd), edits = {}, asked = false, aborted = false }
+  local session = {
+    root = git.cwd(host, opts.cwd),
+    edits = {},
+    asked = false,
+    aborted = false,
+    edit = opts.edit,
+  }
   local env = environment(host) or {}
   for name, value in pairs(opts.env or {}) do
     env[name] = value

@@ -9,6 +9,8 @@ local ex = vim.cmd or vim.command
 
 local function out(line)
   io.write(line, "\n")
+  -- For a case that hangs to be the one after the last told.
+  io.flush()
 end
 
 -- Keep the tests away from the user's git configuration, and from a

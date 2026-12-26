@@ -4,6 +4,7 @@
 local action = require("gin.action")
 local browse = require("gin.command.browse")
 local commits = require("gin.view.commits")
+local rewrite = require("gin.view.rewrite")
 local support = require("gin.view.support")
 
 local M = {}
@@ -65,6 +66,9 @@ function M.add(actions, noun)
       support.change(ctx, { { "switch", "--detach", M.refs(ctx)[1][3] } })
     end,
   }
+  rewrite.add_joins(actions, function(ctx)
+    return M.refs(ctx)[1][3]
+  end)
   browse.add(actions, function(ctx)
     return { rev = M.refs(ctx)[1][3], path = "" }
   end)

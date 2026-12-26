@@ -5,6 +5,7 @@
 -- matching lines across them, can leave a hunk with nothing on one side.
 
 local action = require("gin.action")
+local conflict = require("gin.conflict")
 local hunk = require("gin.hunk")
 
 local M = {}
@@ -43,15 +44,48 @@ function M.side(host, bufnr, side)
   return found[side]
 end
 
----Put in `bufnr` what a side has in place of each of `hunks`, the lower
----first so that the lines of the upper stay where they are.
+---The conflicts in the pane `bufnr`; none in one that shows no file git
+---merged, whose text may well be about conflicts.
 ---@param host gin.Host
 ---@param bufnr integer
+---@return gin.Conflict[]
+local function conflicts_in(host, bufnr)
+  local meta = require("gin.view").meta(host, bufnr)
+  return meta and meta.view == "chaperon" and conflict.parse(host.lines(bufnr)) or {}
+end
+
+---What the pane of `side` has of `one`.
+---@param one gin.Conflict
+---@param side "left"|"right"
+---@return string[]
+local function side_of(one, side)
+  return side == "left" and one.ours or one.theirs
+end
+
+---Put in `bufnr` what `side` has in place of each of `hunks`, the lower
+---first so that the lines of the upper stay where they are. A hunk within a
+---conflict stands for all of it, as a part would leave its markers behind.
+---@param host gin.Host
+---@param bufnr integer
+---@param side "left"|"right"
 ---@param hunks { result: { [1]: integer, [2]: integer }, lines: string[] }[]
-local function put_hunks(host, bufnr, hunks)
+local function put_hunks(host, bufnr, side, hunks)
+  local conflicts, done = conflicts_in(host, bufnr), {}
   for i = #hunks, 1, -1 do
     local h = hunks[i]
-    host.replace_lines(bufnr, h.result[1], h.result[2], h.lines)
+    local first, last = h.result[1], h.result[2]
+    local within
+    for _, one in ipairs(conflicts) do
+      if one.first <= math.max(first, last) and first <= one.last then
+        within = one
+      end
+    end
+    if not within then
+      host.replace_lines(bufnr, first, last, h.lines)
+    elseif not done[within] then
+      done[within] = true
+      host.replace_lines(bufnr, within.first, within.last, side_of(within, side))
+    end
   end
 end
 
@@ -63,7 +97,7 @@ end
 ---@param lnum integer
 function M.put(host, bufnr, side, lnum)
   local lines = host.lines(M.side(host, bufnr, side))
-  put_hunks(host, bufnr, hunk.select(host.lines(bufnr), lines, lnum, lnum, true))
+  put_hunks(host, bufnr, side, hunk.select(host.lines(bufnr), lines, lnum, lnum, true))
 end
 
 ---Get the hunks of the lines acted on from the pane of one side, as
@@ -71,12 +105,17 @@ end
 ---@param ctx gin.ActionContext
 ---@param side "left"|"right"
 local function get_side(ctx, side)
+  local one = conflict.at(conflicts_in(ctx.host, ctx.bufnr), ctx.first)
+  if one and ctx.last <= one.last then
+    ctx.host.replace_lines(ctx.bufnr, one.first, one.last, side_of(one, side))
+    return
+  end
   local lines = ctx.host.lines(M.side(ctx.host, ctx.bufnr, side))
   local hunks = hunk.select(ctx.host.lines(ctx.bufnr), lines, ctx.first, ctx.last)
   if #hunks == 0 then
     action.nothing(ctx, "gin: no hunk on this line")
   end
-  put_hunks(ctx.host, ctx.bufnr, hunks)
+  put_hunks(ctx.host, ctx.bufnr, side, hunks)
 end
 
 ---Take both sides of the hunk of the line, `reversed` the right first.
@@ -86,7 +125,9 @@ local function get_both(ctx, reversed)
   local host, bufnr = ctx.host, ctx.bufnr
   local left = host.lines(M.side(host, bufnr, "left"))
   local right = host.lines(M.side(host, bufnr, "right"))
-  local found = hunk.at(left, host.lines(bufnr), right, ctx.first)
+  local one = conflict.at(conflicts_in(host, bufnr), ctx.first)
+  local found = one and { result = { one.first, one.last }, left = one.ours, right = one.theirs }
+    or hunk.at(left, host.lines(bufnr), right, ctx.first)
   if not found then
     action.nothing(ctx, "gin: no hunk on this line")
     return
@@ -141,6 +182,21 @@ M.KEYS = {
   { "doa", "diffget-all" },
   { "doA", "diffget-all-reversed" },
 }
+
+---The buffer of the status of the worktree at `root`, if there is one.
+---@param host gin.Host
+---@param root string
+---@return integer?
+function M.status_of(host, root)
+  local status
+  for _, buf in ipairs(host.buffers()) do
+    local found = require("gin.bufname").parse(buf.name)
+    if found and found.params.view == "status" and found.root == root then
+      status = buf.bufnr
+    end
+  end
+  return status
+end
 
 ---Close the tab page of the panes around `bufnr` and go back to the status,
 ---once the editor is done with the :w that asks for it, as a window cannot go

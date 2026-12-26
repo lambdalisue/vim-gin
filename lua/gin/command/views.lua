@@ -122,6 +122,17 @@ M.COMMANDS = {
       })
     end,
   },
+  GinChaperon = {
+    name = "GinChaperon",
+    shortest = 5,
+    options = {},
+    run = function(gin, host, words)
+      local options, rest = args.parse(words)
+      args.validate(options, {})
+      local root, path = place.file(gin, host, rest)
+      require("gin.command.chaperon").open(gin, host, root, path)
+    end,
+  },
   GinPatch = {
     name = "GinPatch",
     shortest = 4,

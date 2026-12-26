@@ -172,6 +172,11 @@ function M.new(opts)
 
   host.keys = {}
 
+  function host.action_names(bufnr, names)
+    host.offered = host.offered or {}
+    host.offered[bufnr] = names
+  end
+
   function host.define_actions(bufnr, names, keys)
     host.defined[bufnr] = names
     host.keys[bufnr] = keys

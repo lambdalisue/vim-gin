@@ -4,6 +4,7 @@
 
 local action = require("gin.action")
 local glyph = require("gin.glyph")
+local paused = require("gin.view.paused")
 local status = require("gin.status")
 local support = require("gin.view.support")
 
@@ -144,16 +145,19 @@ actions.unstage = {
 }
 
 actions.patch = {
-  desc = "choose in three panes what of the file to stage",
+  desc = "choose in three panes what of the file to stage, or how to resolve its conflicts",
   changes = true,
   fn = function(ctx)
     local found = paths_of(ctx)[1]
     if found.path:sub(-1) == "/" then
       error("gin: choose a file rather than a directory", 0)
     end
-    require("gin.command.patch").open(ctx.gin, ctx.host, ctx.meta.parsed.root, found.path)
+    local panes = found.conflict and "gin.command.chaperon" or "gin.command.patch"
+    require(panes).open(ctx.gin, ctx.host, ctx.meta.parsed.root, found.path)
   end,
 }
+
+paused.add(actions)
 
 ---Whether git has a commit to go back to.
 ---@param ctx gin.ActionContext
@@ -305,13 +309,26 @@ end
 
 ---@type gin.View
 return {
-  command = { "status", "--short", "--branch" },
+  fetch = function(gin, parsed, opts, on_exit, host)
+    gin.git(support.join({ "status", "--short", "--branch" }, parsed.argv), opts, function(result)
+      paused.fetch(gin, host, parsed.root, function(stopped, about)
+        on_exit(result, { stopped = stopped, about = about })
+      end)
+    end)
+  end,
   title = { "status" },
   filetype = "gin-status",
   line_items = true,
   live = true,
   decorate = function(meta, host)
     meta.data.paths = status.parse(meta.lines)
+    if meta.data.stopped then
+      local conflicts = 0
+      for _, found in pairs(meta.data.paths) do
+        conflicts = conflicts + (found.conflict and 1 or 0)
+      end
+      meta.data.banner = paused.banner(host, meta.data.stopped, meta.data.about, conflicts)
+    end
     local glyphs = glyph.resolve(host)
     if glyphs.checked == "" and glyphs.partial == "" then
       return

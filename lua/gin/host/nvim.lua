@@ -108,6 +108,19 @@ function M.render(bufnr, content)
       virt_text_pos = "inline",
     })
   end
+  if content.banner then
+    local virt_lines = {}
+    for n, chunks in ipairs(content.banner) do
+      virt_lines[n] = {}
+      for i, chunk in ipairs(chunks) do
+        virt_lines[n][i] = { chunk.text, chunk.group }
+      end
+    end
+    vim.api.nvim_buf_set_extmark(bufnr, ns, 0, 0, {
+      virt_lines = virt_lines,
+      virt_lines_above = true,
+    })
+  end
   local filetype = content.filetype
     or (content.detect and common.detect_filetype(bufnr, content.detect, M.list))
     or "gin-file"
@@ -127,6 +140,7 @@ function M.render(bufnr, content)
     common.wrap_after_annotation(bufnr, M.list, width)
   end
   restore()
+  common.show_banner(bufnr, M.list, #(content.banner or {}))
 end
 
 function M.run(argv, opts, on_exit)
@@ -194,8 +208,12 @@ function M.list(value)
   return value
 end
 
+function M.action_names(bufnr, names)
+  vim.fn.setbufvar(bufnr, "gin_actions", M.to_list(names))
+end
+
 function M.define_actions(bufnr, names, defaults)
-  common.define_actions(bufnr, names, defaults, M.list, M.to_list)
+  common.define_actions(bufnr, names, defaults, M.list)
 end
 
 function M.keymaps()

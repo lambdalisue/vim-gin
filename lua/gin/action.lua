@@ -9,6 +9,7 @@ local M = {}
 ---@class gin.Action
 ---@field desc string
 ---@field fn fun(ctx: gin.ActionContext)
+---@field when? fun(meta: gin.ViewMeta): boolean whether it is there for what was read, always when nil
 ---@field changes? boolean it changes the repository, and so has the key of the Vim command that edits text the way closest to it
 
 ---@class gin.ActionContext
@@ -102,12 +103,16 @@ end
 ---@type table<gin.Host, table<integer, string>>
 local chosen = setmetatable({}, { __mode = "k" })
 
+---The actions of `view_def`, or those there for what was read as `meta`.
 ---@param view_def gin.View
+---@param meta? gin.ViewMeta
 ---@return table<string, gin.Action>
-local function actions_of(view_def)
+local function actions_of(view_def, meta)
   local all = {}
   for name, action in pairs(view_def.actions or {}) do
-    all[name] = action
+    if not (meta and action.when) or action.when(meta) then
+      all[name] = action
+    end
   end
   all.choice = {
     desc = "choose an action by name",
@@ -166,11 +171,13 @@ local function sorted_names(all)
   return names
 end
 
----The action names of `view_def`, sorted.
+---The action names of `view_def`, sorted; with `meta`, of those there for what
+---was read as it.
 ---@param view_def gin.View
+---@param meta? gin.ViewMeta
 ---@return string[]
-function M.names(view_def)
-  return sorted_names(actions_of(view_def))
+function M.names(view_def, meta)
+  return sorted_names(actions_of(view_def, meta))
 end
 
 ---The key going to what each action opens, by the action, as gf goes to a
@@ -325,7 +332,7 @@ function M.run(gin, host, bufnr, name, first, last, opts)
   if not meta then
     error("gin: the buffer is still being read", 0)
   end
-  local action = actions_of(view.get(meta.view))[name]
+  local action = actions_of(view.get(meta.view), meta)[name]
   if not action then
     error("gin: no action named " .. name .. " here", 0)
   end

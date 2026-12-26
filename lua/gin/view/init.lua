@@ -18,6 +18,7 @@ local VIEWS = {
   blame = true,
   branch = true,
   buffer = true,
+  chaperon = true,
   diff = true,
   edit = true,
   editor = true,
@@ -39,7 +40,7 @@ local VIEWS = {
 ---@field flags? string[] flags placed after `command`, such as "--color-words"
 ---@field commits? boolean its entries stand for commits, each naming the commit first, by its full ID
 ---@field prepare? fun(argv: string[]): string[] the git arguments the user's arguments stand for, by default themselves
----@field fetch? fun(gin: gin.Api, parsed: gin.Bufname, opts: gin.GitOptions, on_exit: fun(result: gin.RunResult, data?: table)) find out the text by itself, in place of running `command`, with what the view needs to know of it, as the `data` of the read
+---@field fetch? fun(gin: gin.Api, parsed: gin.Bufname, opts: gin.GitOptions, on_exit: fun(result: gin.RunResult, data?: table), host: gin.Host) find out the text by itself, in place of running `command`, with what the view needs to know of it, as the `data` of the read
 ---@field content? boolean the text is the content of a file, shown as it is, whose line ends are kept in the `data` of the read: `crlf` when every line ends with a carriage return, taken off, and `no_eol` when the last ends with no newline
 ---@field live? boolean it shows the files of the worktree, which change without a trace in the repository, and so is read again whenever it is come back to
 ---@field tally? fun(meta: gin.ViewMeta, glyphs: gin.Glyphs): string? what the lines read come to, for the statusline
@@ -71,7 +72,7 @@ local VIEWS = {
 ---@field lines string[] the text shown
 ---@field spans gin.AnsiSpan[] the colors git gave `lines`; a `decorate` that replaces the lines replaces them too
 ---@field entries (string[]|false)[] per line, the entry it belongs to, the same table on every line of one, as `decorate` set them
----@field data table view-specific data set by `decorate`; its `folds` and `annotations` (per line, { text, style? } chunks shown before it) are shown as gin.Content says
+---@field data table view-specific data set by `decorate`; its `folds` and `annotations` (per line, { text, style? } chunks shown before it) are shown as gin.Content says, and so is its `banner`, lines of such chunks
 
 ---@alias gin.ViewLine integer|string|fun(meta: gin.ViewMeta): integer?
 
@@ -329,7 +330,7 @@ function M.read(gin, host, bufnr, name)
         on_exit({ code = 0, stdout = view.source(host, parsed), stderr = "" })
       end
     or view.fetch and function(_, opts, on_exit)
-      view.fetch(gin, parsed, opts, on_exit)
+      view.fetch(gin, parsed, opts, on_exit, host)
     end
     or type(processor) == "string" and processed(gin, host, processor)
     or gin.git
@@ -379,16 +380,15 @@ function M.read(gin, host, bufnr, name)
       highlights[#highlights + 1] =
         { line = span.line, col = span.col, end_col = span.end_col, group = group_of(span.style) }
     end
-    local annotations
-    if meta.data.annotations then
-      annotations = {}
-      for lnum, chunks in ipairs(meta.data.annotations) do
-        local out = {}
+    local function grouped(lines_of_chunks)
+      local out = {}
+      for n, chunks in ipairs(lines_of_chunks) do
+        out[n] = {}
         for i, chunk in ipairs(chunks) do
-          out[i] = { text = chunk.text, group = chunk.style and group_of(chunk.style) or nil }
+          out[n][i] = { text = chunk.text, group = chunk.style and group_of(chunk.style) or nil }
         end
-        annotations[lnum] = out
       end
+      return out
     end
     local previous = s.meta
     s.meta = meta
@@ -402,7 +402,8 @@ function M.read(gin, host, bufnr, name)
       filetype = type(filetype) == "string" and filetype or (not detect and view.filetype or nil),
       detect = detect or nil,
       folds = meta.data.folds,
-      annotations = annotations,
+      annotations = meta.data.annotations and grouped(meta.data.annotations),
+      banner = meta.data.banner and grouped(meta.data.banner),
       editable = editable,
       writable = view.write ~= nil and not view.editable or nil,
       modified = view.modified and view.modified(host, parsed) or nil,
@@ -421,6 +422,7 @@ function M.read(gin, host, bufnr, name)
         motions = require("gin.view.block").keys(view),
       })
     end
+    host.action_names(bufnr, require("gin.action").names(view, meta))
     -- What it told of may be gone from what was read. After the mappings,
     -- as it names the key that hides it.
     require("gin.view.detail").reread(gin, host, bufnr)

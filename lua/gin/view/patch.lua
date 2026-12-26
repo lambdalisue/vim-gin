@@ -17,14 +17,7 @@ return {
   detect = edit.detect,
   write = function(gin, host, bufnr, parsed)
     edit.write(gin, host, bufnr, parsed)
-    local status
-    for _, buf in ipairs(host.buffers()) do
-      local found = require("gin.bufname").parse(buf.name)
-      if found and found.params.view == "status" and found.root == parsed.root then
-        status = buf.bufnr
-      end
-    end
-    panes.leave(host, bufnr, status)
+    panes.leave(host, bufnr, panes.status_of(host, parsed.root))
   end,
   actions = actions,
   keys = panes.KEYS,

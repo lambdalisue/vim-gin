@@ -11,7 +11,7 @@ local M = {}
 ---The Lua counterpart of `:Gin`: run git with `argv`, echo what it printed,
 ---then fire `User GinCommandPost`. Use it for commands that change the
 ---repository, so that everything showing it refreshes.
----@field command fun(argv: string[], opts?: gin.CommandOptions, on_exit?: fun(result: gin.RunResult))
+---@field command fun(argv: string[], opts?: gin.CommandOptions, on_exit?: fun(result: gin.RunResult, aborted: boolean))
 ---Return the root of the git worktree that holds `path`, or of the current
 ---buffer or directory when `path` is nil; nil outside any worktree.
 ---@field root fun(path?: string): string?

@@ -78,4 +78,29 @@ function M.restore(text, message, mark)
   return message .. "\n"
 end
 
+---`text` as git offers it, with `message` under `heading` in a comment above
+---those of git.
+---@param text string
+---@param heading string
+---@param message string
+---@param mark string
+---@return string
+function M.quote(text, heading, message, mark)
+  local lines = lines_of(text)
+  mark = resolve(lines, mark)
+  local at = #lines + 1
+  for i = #lines, 1, -1 do
+    at = lines[i]:sub(1, #mark) == mark and i or at
+  end
+  local quoted = { mark .. " " .. heading, mark }
+  for line in (message:gsub("%s+$", "") .. "\n"):gmatch("([^\n]*)\n") do
+    quoted[#quoted + 1] = line == "" and mark or mark .. "   " .. line
+  end
+  quoted[#quoted + 1] = mark
+  for i, line in ipairs(quoted) do
+    table.insert(lines, at + i - 1, line)
+  end
+  return table.concat(lines, "\n") .. "\n"
+end
+
 return M

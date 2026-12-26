@@ -40,7 +40,8 @@ function! s:complete_view(arglead, cmdline, cursorpos) abort
 endfunction
 
 for s:name in ['GinStatus', 'GinDiff', 'GinEdit', 'GinPatch', 'GinLog', 'GinShow',
-      \ 'GinBlame', 'GinReflog', 'GinBranch', 'GinTag', 'GinStash', 'GinWorktree']
+      \ 'GinBlame', 'GinReflog', 'GinBranch', 'GinTag', 'GinStash', 'GinWorktree',
+      \ 'GinChaperon']
   execute printf(
         \ 'command! -bang -nargs=* -complete=customlist,%s %s'
         \ . ' call luaeval(''require("gin.host.entry").view(_A[1], _A[2], _A[3], _A[4], 0, 0)'','
@@ -280,6 +281,8 @@ augroup gin_plugin
   autocmd BufEnter gin://*
         \ call luaeval('require("gin.host.entry").refresh_buffers(_A)', bufnr())
   autocmd FocusGained * call luaeval('require("gin.host.entry").refresh_buffers(0)')
+  " For the files open that git wrote.
+  autocmd User GinCommandPost silent! checktime
   autocmd User GinCommandPost
         \ call luaeval('require("gin.host.entry").reload_buffers()')
 augroup END

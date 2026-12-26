@@ -118,7 +118,10 @@ function M.render(bufnr, content)
       vim.dict({ end_col = mark.end_col, type = mark.group, bufnr = bufnr })
     )
   end
-  if content.annotations and vim.fn.empty(vim.fn.prop_type_get(ANNOTATION)) == 1 then
+  if
+    (content.annotations or content.banner)
+    and vim.fn.empty(vim.fn.prop_type_get(ANNOTATION)) == 1
+  then
     vim.fn.prop_type_add(ANNOTATION, vim.dict({}))
   end
   local padded, width = common.pad_annotations(content.annotations or {})
@@ -133,6 +136,24 @@ function M.render(bufnr, content)
         )
       end
     end
+  end
+  -- One property makes one line of a single color, so only its first chunk
+  -- lends one.
+  for _, chunks in ipairs(content.banner or {}) do
+    local text = ""
+    for _, chunk in ipairs(chunks) do
+      text = text .. chunk.text
+    end
+    vim.fn.prop_add(
+      1,
+      0,
+      vim.dict({
+        type = chunks[1].group or ANNOTATION,
+        text = text,
+        text_align = "above",
+        bufnr = bufnr,
+      })
+    )
   end
   local filetype = content.filetype
     or (content.detect and common.detect_filetype(bufnr, content.detect, M.list))
@@ -172,7 +193,16 @@ function M.run(argv, opts, on_exit)
       if stdin_file then
         vim.fn.delete(stdin_file)
       end
-      on_exit({ code = code, stdout = table.concat(stdout), stderr = table.concat(stderr) })
+      local result = { code = code, stdout = table.concat(stdout), stderr = table.concat(stderr) }
+      -- Vim may tell nothing of a job started and waited for within the
+      -- callback of another, and runs no timers any more as it exits.
+      if vim.fn.eval("v:exiting is v:null") == 1 then
+        M.defer(0, function()
+          on_exit(result)
+        end)
+      else
+        on_exit(result)
+      end
     end
   end
   local job_opts = {
@@ -277,8 +307,12 @@ function M.to_list(items)
   return vim.list(items)
 end
 
+function M.action_names(bufnr, names)
+  vim.fn.setbufvar(bufnr, "gin_actions", M.to_list(names))
+end
+
 function M.define_actions(bufnr, names, defaults)
-  common.define_actions(bufnr, names, defaults, M.list, M.to_list)
+  common.define_actions(bufnr, names, defaults, M.list)
 end
 
 function M.keymaps()

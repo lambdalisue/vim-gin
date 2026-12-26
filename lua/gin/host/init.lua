@@ -51,6 +51,8 @@
 ---item, such as "next-block"), calling back into vim-gin with the count
 ---typed, and map its keys to it as those of the actions are.
 ---@field define_actions fun(bufnr: integer, names: string[], defaults?: { view: string, keys: { [1]: string, [2]: string, [3]?: string }[], motions?: { [1]: string, [2]: string, [3]: string }[] })
+---Offer `names` where the user chooses an action of `bufnr` by name.
+---@field action_names fun(bufnr: integer, names: string[])
 ---The mappings local to the current buffer.
 ---@field keymaps fun(): { lhs: string, rhs: string, mode: string }[]
 ---Ask for a line of text, completed as `completion` says unless it is "", or
@@ -183,6 +185,7 @@
 ---@field fresh? boolean the first content since the buffer was loaded, which its filetype has to be set up for anew
 ---@field folds? { [1]: integer, [2]: integer }[] line ranges to fold, left open
 ---@field annotations? { text: string, group?: string }[][] per line, text shown before it as virtual text, not part of the line, padded so that the lines after it start in one column
+---@field banner? { text: string, group?: string }[][] lines shown above the first as virtual text, not part of the buffer
 
 ---@class gin.RunResult
 ---@field code integer

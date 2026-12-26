@@ -50,17 +50,18 @@ end
 ---@field wait? boolean return only after git has finished, or has asked for an editor, which it cannot finish without
 ---@field stdin? string written to git's standard input
 ---@field on_stderr? fun(line: string) called with each line of git's standard error as soon as git prints it
+---@field edit? fun(path: string, text: string): string? given each file git wants edited and what it holds: what it is to hold, or nil to have the user edit it
 ---@field quiet? boolean echo nothing unless git fails, as for a command whose result shows elsewhere
 ---@field silent? boolean echo nothing at all, failures included, for a caller that tells them itself
 
 ---Run git with `argv` the way :Gin does: echo what it prints, then fire
 ---User GinCommandPost. What git asks for in the middle, an editor or a
 ---password, is asked in the running editor. `on_exit` receives the result
----after the echo.
+---after the echo, and whether the user gave up what git asked for.
 ---@param host gin.Host
 ---@param argv string[]
 ---@param opts gin.CommandOptions
----@param on_exit? fun(result: gin.RunResult)
+---@param on_exit? fun(result: gin.RunResult, aborted: boolean)
 function M.run(host, argv, opts, on_exit)
   local done = false
   local asked = bridge.start(host, argv, {
@@ -68,6 +69,7 @@ function M.run(host, argv, opts, on_exit)
     env = opts.env,
     stdin = opts.stdin,
     on_stderr = opts.on_stderr,
+    edit = opts.edit,
   }, function(result, aborted)
     done = true
     local text = output(result)
@@ -76,7 +78,7 @@ function M.run(host, argv, opts, on_exit)
     end
     post(host)
     if on_exit then
-      on_exit(result)
+      on_exit(result, aborted)
     end
   end)
 

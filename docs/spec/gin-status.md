@@ -20,7 +20,7 @@ and how many are not, and shows both changes.
 | `<CR>` | show the diff of what is not staged, or of what is when all of it is |
 | `<S-CR>`, `gf` | open the file |
 | `x` | leave a file wholly staged out, or stage all of another |
-| `gS` | choose in three panes what of the file to stage (`gin-patch.md`) |
+| `gS` | choose in three panes what of the file to stage (`gin-patch.md`), or how to resolve its conflicts (`gin-chaperon.md`) |
 | `cc` | commit what is staged, its message edited here (`prompts.md`) |
 | `J` | join what is staged to the last commit, its message kept |
 | `dd` | discard every change of the file, staged or not, and delete a new file |
@@ -32,6 +32,16 @@ them with their keys. `<CR>` never changes the repository.
 
 git keeps nothing of what `dd` discards, so it always asks first. `J` asks
 only when the last commit is in a remote-tracking branch already.
+
+## When git stopped in the middle
+
+While a rebase, a merge, a cherry-pick, a revert, a bisection or the applying
+of patches is stopped, two lines above the status tell which, how far it got
+and how many files are left in conflict, and name the actions that take it on:
+`continue`, `skip` and `abort`, and `good` and `bad` for a bisection. They are
+chosen by name with `a` and exist only as long as they apply.
+
+`skip` and `abort` ask first when they would lose changes in the worktree.
 
 ## Staying current
 
