@@ -476,4 +476,44 @@ function M.forget(host, bufnr)
   end
 end
 
+---A `detail` telling of each line what the first of `defs` with anything
+---to tell of it tells, for a view whose lines stand for things of more
+---than one kind.
+---@param defs gin.ViewDetail[]
+---@return gin.ViewDetail
+function M.either(defs)
+  ---The def telling of `lnum`, its index and its key.
+  local function which(meta, lnum)
+    for i, def in ipairs(defs) do
+      local key = def.key(meta, lnum)
+      if key then
+        return def, i, key
+      end
+    end
+    return nil
+  end
+  return {
+    key = function(meta, lnum)
+      local _, i, key = which(meta, lnum)
+      return i and (i .. ":" .. key) or nil
+    end,
+    known = function(meta, lnum)
+      local def, i = which(meta, lnum)
+      return {
+        which = i,
+        details = assert(def, "gin: nothing to tell of the line").known(meta, lnum),
+      }
+    end,
+    fetch = function(gin, meta, lnum, key, done)
+      local i, rest = key:match("^(%d+):(.*)$")
+      defs[tonumber(i)].fetch(gin, meta, lnum, rest, function(details)
+        done(details and { which = tonumber(i), details = details } or nil)
+      end)
+    end,
+    lines = function(host, details, width, glyphs)
+      return defs[details.which].lines(host, details.details, width, glyphs)
+    end,
+  }
+end
+
 return M

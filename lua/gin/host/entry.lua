@@ -68,6 +68,21 @@ function M.forget_buffer(bufnr)
   require("gin.view").forget(host, bufnr)
 end
 
+---A statusline component. It never fails: any error gives "".
+---@param name string
+---@return string
+function M.component(name)
+  local ok, value = pcall(gin.component, name)
+  return ok and value or ""
+end
+
+---Refresh the components of the current worktree; with `force`, even when
+---they were just refreshed.
+---@param force integer
+function M.touch_components(force)
+  pcall(require("gin.component").touch, gin, host, force == 1)
+end
+
 ---The statusline of the view in the window `winid` as a 'statusline' format, highlighted
 ---and told the worktree of when `active`, the window of the current
 ---buffer. It never fails: anything wrong gives the plain one.
@@ -76,7 +91,13 @@ end
 ---@return string
 function M.statusline(winid, active)
   local bufnr = vim.fn.winbufnr(winid)
-  local ok, parts = pcall(require("gin.statusline").parts, host, bufnr, active)
+  local ok, parts = pcall(
+    require("gin.statusline").parts,
+    host,
+    bufnr,
+    active and gin or nil,
+    vim.fn.line(".", winid)
+  )
   local glyph = require("gin.glyph")
   local glyphs_ok, glyphs = pcall(glyph.resolve, host)
   return require("gin.host.common").statusline(

@@ -22,6 +22,10 @@ local M = {}
 ---Open the view `name` for the git arguments `argv`, and return its buffer
 ---number.
 ---@field view fun(name: string, argv: string[], opts?: gin.ViewOptions): integer
+---A statusline component of the current buffer's worktree ("branch",
+---"upstream", "traffic", "state", "worktree", "root"): what the last
+---background refresh found, "" until then. It never runs git itself.
+---@field component fun(name: string): string
 
 ---Build the public API on the host `get_host` returns. The host is asked for
 ---on each call, so building the API needs no editor.
@@ -48,6 +52,10 @@ function M.new(get_host)
 
   function api.view(name, argv, opts)
     return require("gin.view").open(api, get_host(), name, argv, opts or {})
+  end
+
+  function api.component(name)
+    return require("gin.component").get(api, get_host(), name)
   end
 
   return api --[[@as gin.Api]]

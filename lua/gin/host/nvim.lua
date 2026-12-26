@@ -221,6 +221,8 @@ function M.lines(bufnr)
   return common.lines(bufnr, M.list)
 end
 
+M.redraw_statusline = common.redraw_statusline
+
 function M.replace_lines(bufnr, first, last, lines)
   common.replace_lines(bufnr, first, last, lines, M.to_list, M.list)
 end

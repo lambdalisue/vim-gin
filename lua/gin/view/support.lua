@@ -99,6 +99,19 @@ function M.change(ctx, commands, on_exit)
   step(1)
 end
 
+---Run `git commit`, telling only which commit it made: the views show the
+---rest, and more than a line would wait for a key to go on.
+---@param ctx gin.ActionContext
+---@param argv string[]
+function M.commit(ctx, argv)
+  ctx.gin.command(argv, { cwd = ctx.meta.parsed.root, quiet = true }, function(result)
+    local made = result.code == 0 and result.stdout:match("[^\n]+")
+    if made then
+      ctx.host.echo(made)
+    end
+  end)
+end
+
 ---Open the view `name` from an action, in the worktree of the buffer acted on.
 ---@param ctx gin.ActionContext
 ---@param name string

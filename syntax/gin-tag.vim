@@ -1,4 +1,4 @@
-if exists('b:current_syntax')
+if exists('b:current_syntax') || get(g:, 'gin_lua')
   finish
 endif
 let b:current_syntax = 'gin_tag'

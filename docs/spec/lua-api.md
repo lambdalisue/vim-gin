@@ -50,6 +50,15 @@ Does what `:GinBuffer` does with `argv`, and returns the buffer number. The
 `botright`, `opts.reload = true` stands for the `!`, and `opts.cwd` picks
 the worktree as for the other functions.
 
+## `gin.view(name, argv, opts?)`
+
+Opens the view `name`, such as `log`, for the arguments `argv` of its git
+command, and returns the buffer number. `opts` is as for `gin.buffer()`.
+
+## `gin.component(name)`
+
+Returns a statusline component, as `components.md` tells.
+
 ## `gin.root(path?)`
 
 Returns the root of the worktree holding `path`, or of the current buffer

@@ -590,9 +590,34 @@ function M.finish(bufnr, filetype, title, editable, fresh, writable, modified)
   end
 end
 
+function M.redraw_statusline()
+  M.ex("redrawstatus!")
+end
+
+-- Characters of the subject of a commit shown before it is cut.
+local SUBJECT_WIDTH = 48
+
+---`value` cut to `width` characters, with `ellipsis` where it was cut.
+---@param value string
+---@param width integer
+---@param ellipsis string
+---@return string
+local function cut(value, width, ellipsis)
+  local chars = {}
+  for char in value:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    if #chars == width then
+      chars[width] = ellipsis
+      break
+    end
+    chars[#chars + 1] = char
+  end
+  return table.concat(chars)
+end
+
 ---A 'statusline' format for a view of `parts`, drawn with `glyphs`: the
 ---view as a badge, then on the statusline's own background, told apart by
----the color of their text, the selection on the left, and the worktree and
+---the color of their text, what git is in the middle of and the selection on
+---the left, and the commit of the line under the cursor, the worktree and
 ---where the cursor is on the right, parted by the separator.
 ---Only an `active` window gets colors; nil parts, before the view is read,
 ---give its name alone.
@@ -629,6 +654,10 @@ function M.statusline(parts, active, glyphs)
     .. text(parts.view:upper())
     .. " "
   put(nil, "%<")
+  local here = parts.here
+  if here and here.state ~= "" then
+    put("Alert", "  " .. lead("alert") .. text(here.state))
+  end
   if parts.selected > 0 then
     put("Selected", "  " .. lead("selected") .. parts.selected .. " selected")
   end
@@ -644,10 +673,23 @@ function M.statusline(parts, active, glyphs)
     put("Dim", started and separator or " ")
     started = true
   end
-  local here = parts.here
+  local commit = parts.commit
+  if commit then
+    gap()
+    put(nil, text(cut(commit.subject, SUBJECT_WIDTH, glyphs.ellipsis)))
+    gap()
+    put("Commit", lead("commit") .. text(commit.short))
+  end
   if here then
     gap()
     put("Here", lead("worktree") .. text(here.root))
+    if here.branch ~= "" then
+      gap()
+      put("Dim", lead("branch") .. text(here.branch))
+      if here.traffic ~= "" then
+        put("Dim", " " .. lead("traffic") .. text(here.traffic))
+      end
+    end
   end
   gap()
   put("Dim", lead("line") .. "%l/%L ")

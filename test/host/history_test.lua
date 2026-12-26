@@ -1,0 +1,307 @@
+local h = dofile("test/host/helper.lua")
+
+---A repository of the commits one, two and three, each adding a line to a.
+local function repository()
+  local dir = h.repository()
+  local lines = {}
+  for _, name in ipairs({ "one", "two", "three" }) do
+    lines[#lines + 1] = name
+    h.write(dir .. "/a.lua", lines)
+    h.commit(dir, name)
+  end
+  h.ex("silent! only")
+  return dir
+end
+
+local function rev(dir, name)
+  return (h.git(dir, "rev-parse", name):gsub("\n", ""))
+end
+
+local function open(command, view)
+  h.ex(command)
+  return h.view(view)
+end
+
+local function head(dir)
+  return (h.git(dir, "log", "-1", "--format=%s"):gsub("\n", ""))
+end
+
+local function eventually_head(dir, expected)
+  h.eventually(function()
+    return head(dir) == expected
+  end, function()
+    return "HEAD is " .. head(dir) .. h.messages()
+  end)
+end
+
+---The virtual text before line `lnum`.
+local function before(lnum)
+  local found = ""
+  if vim.api then
+    for name, ns in pairs(vim.api.nvim_get_namespaces()) do
+      if name:find("^gin") then
+        local at = { lnum - 1, 0 }
+        for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, at, at, { details = true })) do
+          for _, chunk in ipairs(mark[4].virt_text or {}) do
+            found = found .. chunk[1]
+          end
+        end
+      end
+    end
+  else
+    for prop in vim.fn.prop_list(lnum)() do
+      found = found .. (prop.text or "")
+    end
+  end
+  return found
+end
+
+return {
+  {
+    "the log shows the user's own format, and <CR> leads to the commit",
+    function()
+      local dir = repository()
+      h.git(dir, "config", "format.pretty", "%<|(8)%s|%n  by %an")
+      h.git(dir, "config", "user.name", "Me")
+      open("GinLog -2", "log")
+      h.eq("three   |", h.lines()[1])
+      h.eq("two     |", h.lines()[3])
+      h.eq(4, #h.lines())
+      vim.fn.cursor(4, 1)
+      h.press("two", "j<CR>")
+      h.view("show")
+      h.truthy(tostring(vim.fn.bufname("%")):find(rev(dir, "HEAD~"), 1, true))
+    end,
+  },
+  {
+    "the log leads to a commit from the graph and from any built-in format",
+    function()
+      local dir = repository()
+      for _, args in ipairs({ "", "--oneline", "--graph --oneline", "--graph", "--format=raw" }) do
+        open("GinLog " .. args, "log")
+        h.press("two", "<S-CR>")
+        h.view("diff")
+        h.truthy(
+          tostring(vim.fn.bufname("%")):find("#" .. rev(dir, "HEAD~") .. "^ ", 1, true),
+          args .. " led to " .. tostring(vim.fn.bufname("%"))
+        )
+      end
+    end,
+  },
+  {
+    "the log names the branches of a commit, as in a terminal, unless told not to",
+    function()
+      local dir = repository()
+      h.git(dir, "branch", "-M", "main")
+      open("GinLog -1 --oneline", "log")
+      h.truthy(h.lines()[1]:find("(HEAD -> main) three", 1, true), h.lines()[1])
+      h.git(dir, "config", "log.decorate", "false")
+      open("GinLog! -1 --oneline", "log")
+      h.eventually(function()
+        return h.lines()[1]:find("%x three$") ~= nil
+      end)
+    end,
+  },
+  {
+    "x selects a commit, which gd compares with another",
+    function()
+      local dir = repository()
+      open("GinLog --oneline", "log")
+      h.press("one$", "x")
+      h.press("three$", "gd")
+      h.view("diff")
+      h.press("^+three", "<CR>")
+      h.view("file")
+      h.eq({ "one", "two", "three" }, h.lines())
+      open("GinLog --oneline", "log")
+      h.press("one$", "X")
+      h.eq({}, require("gin.selection").list(require("gin.host"), dir))
+    end,
+  },
+  {
+    "the log switches, makes and moves branches",
+    function()
+      local dir = repository()
+      h.git(dir, "branch", "-M", "main")
+      local host = require("gin.host")
+      local input = host.input
+      local answers = { "topic", "main" }
+      ---@diagnostic disable-next-line: duplicate-set-field
+      host.input = function()
+        return table.remove(answers, 1)
+      end
+      open("GinLog --all --oneline", "log")
+      h.press("two$", "o")
+      h.eventually(function()
+        return h.git(dir, "branch", "--show-current") == "topic\n"
+      end, h.messages)
+      eventually_head(dir, "two")
+      h.press("one$", "gB")
+      h.eventually(function()
+        return rev(dir, "main") == rev(dir, "topic~")
+      end, h.messages)
+      host.input = input
+      h.press("one$", "i")
+      h.eventually(function()
+        return h.git(dir, "branch", "--show-current") == "main\n"
+      end, h.messages)
+    end,
+  },
+  {
+    "p puts the selected commit on HEAD, leaving none selected",
+    function()
+      local dir = repository()
+      h.git(dir, "switch", "--quiet", "--detach", "HEAD~")
+      open("GinLog --oneline --branches", "log")
+      h.press("three$", "x")
+      h.press("two$", "p")
+      eventually_head(dir, "three")
+      h.eventually(function()
+        return #require("gin.selection").list(require("gin.host"), dir) == 0
+      end)
+    end,
+  },
+  {
+    "reset:hard asks before it loses what is not committed",
+    function()
+      local dir = repository()
+      h.write(dir .. "/a.lua", { "lost" })
+      local asked = h.answers(false, true)
+      open("GinLog --oneline", "log")
+      vim.fn.search("two$", "cw")
+      local function reset()
+        require("gin.action").run(
+          require("gin"),
+          require("gin.host"),
+          vim.fn.bufnr(),
+          "reset:hard",
+          vim.fn.line("."),
+          vim.fn.line(".")
+        )
+      end
+      reset()
+      h.eq("three", head(dir))
+      reset()
+      eventually_head(dir, "two")
+      h.eq(2, #asked())
+      h.eventually(function()
+        return h.git(dir, "status", "--short") == ""
+      end)
+    end,
+  },
+  {
+    "a commit leads to the lines it changed, and to its parent and child",
+    function()
+      local dir = repository()
+      open("GinShow HEAD~", "show")
+      h.press("^+two", "<CR>")
+      h.view("file")
+      h.eq({ "one", "two" }, h.lines())
+      h.eq(2, vim.fn.line("."))
+      open("GinShow HEAD~", "show")
+      h.press("^+two", "gp")
+      h.eventually(function()
+        return vim.fn.search("^+one", "cnw") > 0
+      end, h.messages)
+      h.eventually(function()
+        return vim.fn.getline(".") == "+one"
+      end, function()
+        return vim.fn.getline(".") .. table.concat(h.lines(), "|") .. h.messages()
+      end)
+      h.press("^+one", "gc")
+      h.eventually(function()
+        return vim.fn.search("^+two", "cnw") > 0
+      end)
+      h.truthy(tostring(vim.fn.bufname("%")):find(rev(dir, "HEAD~"), 1, true))
+    end,
+  },
+  {
+    "blame shows the file, and who wrote each line before it",
+    function()
+      local dir = repository()
+      h.write(dir .. "/a.lua", { "one", "two", "three", "four" })
+      h.ex("edit a.lua")
+      vim.fn.cursor(2, 1)
+      open("GinBlame -s", "blame")
+      h.eq({ "one", "two", "three", "four" }, h.lines())
+      h.eq(2, vim.fn.line("."))
+      h.eq("lua", vim.fn.getbufvar("%", "&filetype"))
+      h.truthy(before(2):find(rev(dir, "HEAD~"):sub(1, 7), 1, true), before(2))
+      h.truthy(before(4):find("00000000", 1, true), before(4))
+      h.press("^two", "<CR>")
+      h.view("show")
+      h.truthy(tostring(vim.fn.bufname("%")):find(rev(dir, "HEAD~"), 1, true))
+    end,
+  },
+  {
+    "<S-CR> goes back past the commit that wrote the line, following it",
+    function()
+      local dir = h.repository()
+      h.write(dir .. "/old name", { "x", "target", "a", "b", "c", "d", "e" })
+      h.commit(dir, "first")
+      vim.fn.rename(dir .. "/old name", dir .. "/new")
+      h.write(dir .. "/new", { "0", "1", "x", "Target", "a", "b", "c", "d", "e" })
+      h.commit(dir, "second")
+      h.ex("silent! only")
+      open("GinBlame HEAD new", "blame")
+      h.press("^Target", "<S-CR>")
+      h.eventually(function()
+        return vim.fn.getline(".") == "target"
+      end, h.messages)
+    end,
+  },
+  {
+    "the reflog leads back to a commit no branch has any more",
+    function()
+      local dir = repository()
+      local lost = rev(dir, "HEAD")
+      h.git(dir, "reset", "--quiet", "--hard", "HEAD~2")
+      open("GinReflog", "reflog")
+      h.eq(4, #h.lines())
+      h.press("three$", "<CR>")
+      h.view("show")
+      h.truthy(tostring(vim.fn.bufname("%")):find(lost, 1, true))
+    end,
+  },
+  {
+    "says what git says of a commit there is none of",
+    function()
+      repository()
+      open("GinLog nowhere", "log")
+      h.truthy(h.lines()[1]:find("^fatal: "), h.lines()[1])
+    end,
+  },
+  {
+    "the components follow the worktree, and draw the statusline again",
+    function()
+      local dir = repository()
+      h.git(dir, "branch", "-M", "main")
+      h.ex("enew")
+      h.eventually(function()
+        return vim.fn.eval("gin#component#get('branch')") == "main"
+      end)
+      h.eq("main", vim.fn.eval("gin#component#branch#ascii()"))
+      h.eq("", vim.fn.eval("gin#component#traffic#unicode()"))
+      h.eq(dir, vim.fn.eval("gin#component#worktree#full()"))
+      h.ex("Gin switch --quiet --create topic")
+      h.eventually(function()
+        return vim.fn.eval("gin#component#get('branch')") == "topic"
+      end)
+    end,
+  },
+  {
+    "the statusline tells the commit under the cursor",
+    function()
+      local dir = repository()
+      open("GinLog --oneline", "log")
+      local function drawn()
+        return vim.fn.luaeval('require("gin.host.entry").statusline(_A, true)', vim.fn.win_getid())
+      end
+      vim.fn.cursor(2, 1)
+      drawn()
+      h.eventually(function()
+        return drawn():find("two", 1, true) and drawn():find(rev(dir, "HEAD~"):sub(1, 7), 1, true)
+      end, drawn)
+    end,
+  },
+}

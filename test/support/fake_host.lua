@@ -218,6 +218,13 @@ function M.new(opts)
     host.cursors[bufnr] = lnum
   end
 
+  -- How many times the statuslines were drawn again.
+  host.redraws = 0
+
+  function host.redraw_statusline()
+    host.redraws = host.redraws + 1
+  end
+
   function host.line(bufnr)
     return host.cursors[bufnr] or 1
   end

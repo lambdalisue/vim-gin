@@ -15,8 +15,9 @@ there, and both came out broken.
 ## Decision
 
 vim-gin adds the mark of an entry at the end of the user's own format, where
-nothing is laid out after it, and takes it out before showing the text. A
-format the user cannot add to, one of those built into Git, gets no mark, and
+nothing is laid out after it, and takes it out before showing the text. Where
+an entry starts is marked at its start, by an escape sequence that has the form
+of a color, which Git leaves out when it measures text. A format the user cannot add to, one of those built into Git, gets no mark, and
 its entries are told by the line Git heads each with.
 
 ## Alternatives considered
@@ -32,6 +33,7 @@ its entries are told by the line Git heads each with.
 ## Consequences
 
 - Columns, truncation and wrapping come out as they do in a terminal.
-- An entry is known only once its end has been read, so the lines before a
-  mark belong to it.
+- An entry is known only once its end has been read, so the lines from its
+  start to the mark belong to it. So do those after the mark up to the start of
+  the next, which hold its diff.
 - The built-in formats need a way of their own to be read.

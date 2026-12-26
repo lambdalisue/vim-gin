@@ -39,7 +39,8 @@ function! s:complete_view(arglead, cmdline, cursorpos) abort
         \ [a:arglead, a:cmdline, a:cursorpos])
 endfunction
 
-for s:name in ['GinStatus', 'GinDiff', 'GinEdit', 'GinPatch']
+for s:name in ['GinStatus', 'GinDiff', 'GinEdit', 'GinPatch', 'GinLog', 'GinShow',
+      \ 'GinBlame', 'GinReflog']
   execute printf(
         \ 'command! -bang -nargs=* -complete=customlist,%s %s'
         \ . ' call luaeval(''require("gin.host.entry").view(_A[1], _A[2], _A[3], _A[4])'','
@@ -68,6 +69,8 @@ function! s:highlight() abort
   highlight default link GinStatuslineHere Directory
   highlight default link GinStatuslineDim Comment
   highlight default link GinStatuslineSelected Special
+  highlight default link GinStatuslineCommit Function
+  highlight default link GinStatuslineAlert WarningMsg
   call s:inks()
 endfunction
 
@@ -191,7 +194,7 @@ endfunction
 " GinStatusline makes each part reversed, with its colors swapped to match.
 function! s:inks() abort
   let l:line = synIDtrans(hlID('GinStatusline'))
-  for l:name in ['View', 'Edit', 'Here', 'Dim', 'Selected']
+  for l:name in ['View', 'Edit', 'Here', 'Dim', 'Selected', 'Commit', 'Alert']
     let l:group = 'GinStatusline' . l:name
     let l:badge = l:name ==# 'View' || l:name ==# 'Edit'
     let l:spec = 'highlight GinStatuslineInk' . l:name
@@ -230,6 +233,9 @@ endfunction
 
 augroup gin_plugin
   autocmd!
+  autocmd BufEnter,FocusGained * call gin#component#touch()
+  autocmd User GinCommandPost call gin#component#touch(1)
+  autocmd User GinComponentPost redrawstatus!
   " Not left to the reading, which ends only when git answers: BufEnter comes
   " first, and plugins that work on files, such as language clients, attach
   " to a buffer they see with no 'buftype' there.

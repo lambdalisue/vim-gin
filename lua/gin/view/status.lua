@@ -233,24 +233,11 @@ actions["discard:worktree"] = {
   end,
 }
 
----Run `git commit`, telling only which commit it made: the status shows the
----rest, and more than a line would wait for a key to go on.
----@param ctx gin.ActionContext
----@param argv string[]
-local function commit(ctx, argv)
-  ctx.gin.command(argv, { cwd = ctx.meta.parsed.root, quiet = true }, function(result)
-    local made = result.code == 0 and result.stdout:match("[^\n]+")
-    if made then
-      ctx.host.echo(made)
-    end
-  end)
-end
-
 actions.commit = {
   desc = "commit what is staged",
   changes = true,
   fn = function(ctx)
-    commit(ctx, { "commit" })
+    support.commit(ctx, { "commit" })
   end,
 }
 
@@ -266,7 +253,7 @@ actions["commit:amend"] = {
   changes = true,
   fn = function(ctx)
     if may_amend(ctx) then
-      commit(ctx, { "commit", "--amend" })
+      support.commit(ctx, { "commit", "--amend" })
     end
   end,
 }
@@ -279,7 +266,7 @@ actions.amend = {
       error("gin: nothing is staged to join to the last commit", 0)
     end
     if may_amend(ctx) then
-      commit(ctx, { "commit", "--amend", "--no-edit" })
+      support.commit(ctx, { "commit", "--amend", "--no-edit" })
     end
   end,
 }

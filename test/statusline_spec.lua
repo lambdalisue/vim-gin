@@ -24,15 +24,44 @@ describe("the statusline of a view", function()
     assert.same({ view = "probe", editable = false, selected = 0 }, statusline.parts(host, bufnr))
   end)
 
+  it("tells the commit under the cursor once git told of those around it", function()
+    local host, gin = setup()
+    local bufnr = host.load(NAME)
+    view.read(gin, host, bufnr, NAME)
+    host.finish({ code = 0, stdout = "kkk\tx\n=\ty\nzzz\tz\n-\t|\n", stderr = "" })
+    assert.is_nil(assert(statusline.parts(host, bufnr, gin, 2)).commit)
+    assert.is_nil(assert(statusline.parts(host, bufnr, gin, 3)).commit)
+    host.fire_timers()
+    local asked = 0
+    for _, run in ipairs(host.runs) do
+      if run.stdin then
+        asked = asked + 1
+        assert.equal("kkk\nzzz\n", run.stdin)
+        run.on_exit({
+          code = 0,
+          stdout = "kkk\031k\031A\031a@x\031one\nzzz\031z\031B\031b@x\031two\n",
+          stderr = "",
+        })
+      end
+    end
+    assert.equal(1, asked)
+    assert.equal(1, host.redraws)
+    assert.same(
+      { short = "z", author = "B", email = "b@x", subject = "two" },
+      assert(statusline.parts(host, bufnr, nil, 3)).commit
+    )
+    assert.is_nil(assert(statusline.parts(host, bufnr, gin, 4)).commit)
+  end)
+
   it("tells how many commits are selected, and the worktree when asked", function()
     local host, gin = setup()
     local bufnr = host.load(NAME)
     view.read(gin, host, bufnr, NAME)
     host.finish({ code = 0, stdout = "kkk\tx\n", stderr = "" })
     selection.toggle(host, "/home/me/repo", { "kkk", "zzz" })
-    local parts = assert(statusline.parts(host, bufnr, true))
+    local parts = assert(statusline.parts(host, bufnr, gin))
     assert.equal(2, parts.selected)
-    assert.same({ root = "repo" }, parts.here)
+    assert.same({ root = "repo", branch = "", traffic = "", state = "" }, parts.here)
   end)
 
   it("is nothing for a buffer that is no view, or one not read yet", function()

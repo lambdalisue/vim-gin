@@ -1,6 +1,11 @@
 if exists('b:did_ftplugin')
   finish
 endif
+if get(g:, 'gin_lua')
+  setlocal nolist nospell nomodeline
+  let b:did_ftplugin = 1
+  finish
+endif
 let b:did_ftplugin = 1
 
 " Prevent buffer switching in this window

@@ -15,12 +15,16 @@ M.SCHEME = "gin"
 -- The views a buffer name may ask for, so that a name never loads an
 -- arbitrary module.
 local VIEWS = {
+  blame = true,
   buffer = true,
   diff = true,
   edit = true,
   editor = true,
   file = true,
+  log = true,
   patch = true,
+  reflog = true,
+  show = true,
   status = true,
 }
 
@@ -51,6 +55,7 @@ local VIEWS = {
 ---@field line_items? boolean each line stands for one thing, so the line under the cursor is highlighted as an entry would be
 ---@field entries_span_lines? boolean an entry, such as a commit of the log, takes several lines, all highlighted while the cursor is on one
 ---@field scattered_commits? boolean the lines a commit wrote lie apart, as in an annotation, and are all highlighted while the cursor is on one
+---@field marks_heads? boolean a selected commit is highlighted on the first line of its entry alone, as its lines fill the buffer
 ---@field blocks? fun(meta: gin.ViewMeta): integer[] the first lines of the blocks ]] and [[ move between, in order, as gin.view.block finds them
 ---@field detail? gin.ViewDetail what the detail panel tells of the entry under the cursor, as gin.view.detail shows it
 
@@ -473,9 +478,11 @@ function M.show_selected(host, bufnr)
   for lnum, entry in ipairs(meta.entries) do
     local id = commit_of(view, entry)
     if id and selected[id] and not graph_only(meta.lines[lnum]) then
-      lnums[#lnums + 1] = lnum
       if entry ~= last then
         firsts[#firsts + 1] = lnum
+      end
+      if entry ~= last or not view.marks_heads then
+        lnums[#lnums + 1] = lnum
       end
       last = entry
     end

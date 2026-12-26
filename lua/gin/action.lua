@@ -241,7 +241,7 @@ function M.keys(view_def, vertical)
     keys[#keys + 1] = { "y", view_def.yank, "x" }
   end
   for _, name in ipairs(sorted_names(all)) do
-    if name == "yank:commit" then
+    if name == "yank:commit" and view_def.yank ~= name then
       keys[#keys + 1] = { "YY", name }
       keys[#keys + 1] = { "Y", name, "x" }
     end

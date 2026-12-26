@@ -113,6 +113,8 @@
 ---otherwise each window showing it closes, and the tab page it was the last
 ---window of.
 ---@field leave fun(bufnr: integer, previous?: string)
+---Draw the statusline of every window again.
+---@field redraw_statusline fun()
 ---The line of the cursor in the window showing `bufnr`, nil when none does.
 ---@field line fun(bufnr: integer): integer?
 ---Highlight lines `first`..`last` of `bufnr` whole, as GinCursorEntry, in

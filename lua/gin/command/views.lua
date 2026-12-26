@@ -75,10 +75,77 @@ local function file_arguments(gin, host, words)
   return root, path and within(host, root, path) or require("gin.expand").path(host), rev
 end
 
+-- The options of git blame that take the word after them as their value.
+local VALUED = { ["-L"] = true, ["-S"] = true, ["--contents"] = true, ["--date"] = true }
+VALUED["--ignore-rev"], VALUED["--ignore-revs-file"] = true, true
+
+---The options among the arguments of git blame, and the words naming the
+---commit and the file.
+---@param words string[]
+---@return string[]
+---@return string[]
+local function blame_arguments(words)
+  local flags, files = {}, {}
+  local i = 1
+  while words[i] do
+    local word = words[i]
+    if word == "--" then
+      files[#files + 1], files[#files + 2] = word, words[i + 1]
+      break
+    elseif word:sub(1, 1) ~= "-" then
+      files[#files + 1] = word
+    else
+      flags[#flags + 1] = word
+      if VALUED[word] then
+        i = i + 1
+        flags[#flags + 1] = words[i]
+      end
+    end
+    i = i + 1
+  end
+  return flags, files
+end
+
 ---@type table<string, gin.ViewCommand>
 M.COMMANDS = {
   GinStatus = { name = "GinStatus", shortest = 5, view = "status", options = OPTIONS },
   GinDiff = { name = "GinDiff", shortest = 4, view = "diff", options = view.OPTIONS },
+  GinLog = { name = "GinLog", shortest = 4, view = "log", options = OPTIONS },
+  GinShow = { name = "GinShow", shortest = 5, view = "show", options = OPTIONS },
+  GinReflog = { name = "GinReflog", shortest = 4, view = "reflog", options = OPTIONS },
+  GinBlame = {
+    name = "GinBlame",
+    shortest = 5,
+    options = OPTIONS,
+    run = function(gin, host, words, opts)
+      local options, rest = args.parse(words)
+      args.validate(options, OPTIONS)
+      local flags, files = blame_arguments(rest)
+      local root, path, rev = file_arguments(gin, host, files)
+      local argv = { rev }
+      for _, word in ipairs(flags) do
+        argv[#argv + 1] = word
+      end
+      argv[#argv + 1], argv[#argv + 2] = "--", path
+      local opener, filetype = options.opener, options.filetype
+      -- Asked of the file looked at, it is about the line looked at.
+      local line
+      if not rev and host.bufname() == root .. "/" .. path then
+        for _, buf in ipairs(host.buffers()) do
+          line = buf.path == host.bufname() and host.line(buf.bufnr) or line
+        end
+      end
+      view.open(gin, host, "blame", argv, {
+        cwd = root,
+        opener = type(opener) == "string" and opener or nil,
+        filetype = type(filetype) == "string" and filetype or nil,
+        monochrome = options.monochrome ~= nil,
+        mods = opts.mods,
+        reload = opts.bang,
+        line = line,
+      })
+    end,
+  },
   GinEdit = {
     name = "GinEdit",
     shortest = 4,
