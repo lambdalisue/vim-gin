@@ -265,14 +265,6 @@ function M.new(opts)
     host.highlighted[bufnr] = first and { first, last } or false
   end
 
-  -- Per buffer, the lines highlighted as written by the change under the
-  -- cursor.
-  host.commit_highlighted = {}
-
-  function host.highlight_commit(bufnr, lnums)
-    host.commit_highlighted[bufnr] = lnums
-  end
-
   -- Per buffer, the window showing it, as `window` tells it, or false for
   -- none; by default the current one, of 24 rows and 80 columns with
   -- nothing before the text, the cursor on the row of its line, wrapping

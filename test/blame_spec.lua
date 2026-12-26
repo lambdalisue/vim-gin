@@ -5,6 +5,8 @@ local A, B, ZERO = ("a"):rep(40), ("b"):rep(40), ("0"):rep(40)
 local PORCELAIN = table.concat({
   A .. " 1 1 1",
   "author Alice",
+  "author-time 1000",
+  "boundary",
   "summary previous " .. B .. " x",
   "previous " .. B .. ' "\\346\\227\\245.txt"',
   "filename a.txt",
@@ -29,6 +31,10 @@ describe("gin.blame", function()
       previous = B,
       previous_path = "日.txt",
       content = "one",
+      author = "Alice",
+      time = 1000,
+      summary = "previous " .. B .. " x",
+      boundary = true,
     }, lines[1])
     assert.is_nil(lines[2].id)
     assert.equal("", lines[2].content)
@@ -76,6 +82,141 @@ describe("gin.blame", function()
       { { content = "\27[31mred\27[m", original = 1, number = 1, path = "a" } }
     )
     assert.same({ "\27[31mred\27[m" }, texts)
+  end)
+
+  it("tells the age of a line in one unit, as git rounds it", function()
+    local MINUTE, HOUR, DAY = 60, 3600, 86400
+    for _, case in ipairs({
+      { -5, "in the future" },
+      { 1, "1 second ago" },
+      { 89, "89 seconds ago" },
+      { 90, "2 minutes ago" },
+      { 89 * MINUTE, "89 minutes ago" },
+      { 2 * HOUR, "2 hours ago" },
+      { 35 * HOUR, "35 hours ago" },
+      { 2 * DAY, "2 days ago" },
+      { 14 * DAY, "2 weeks ago" },
+      { 80 * DAY, "3 months ago" },
+      { 366 * DAY, "1 year ago" },
+      { 3650 * DAY, "10 years ago" },
+    }) do
+      assert.equal(case[2], blame.age(case[1]))
+    end
+  end)
+
+  describe("tells who wrote the lines", function()
+    local host = {
+      width = function(text)
+        return #text
+      end,
+    }
+    local glyphs = {
+      ellipsis = "~",
+      border_top = "-",
+      border_top_left = "/",
+      border_left = "|",
+      border_bottom_left = "\\",
+    }
+
+    local function line(id, number, summary, author)
+      return { id = id, number = number, summary = summary, author = author or "Me", time = 940 }
+    end
+
+    local function told(lines)
+      local out = {}
+      for i, chunks in ipairs(blame.tell(host, lines, 1000, glyphs)) do
+        out[i] = ""
+        for _, chunk in ipairs(chunks) do
+          out[i] = out[i] .. chunk.text
+        end
+      end
+      return out
+    end
+
+    it("once for each run of lines", function()
+      assert.same(
+        {
+          "60 seconds ago  Me  first    8 /",
+          "                             9 |",
+          "                            10 \\",
+          "60 seconds ago  Me  second  11 -",
+          "60 seconds ago  Me  first   12 -",
+        },
+        told({
+          line(A, 8, "first"),
+          line(A, 9, "first"),
+          line(A, 10, "first"),
+          line(B, 11, "second"),
+          line(A, 12, "first"),
+        })
+      )
+    end)
+
+    it("without a time or a name for one not committed", function()
+      assert.same({ "Not committed yet  1 -" }, told({ line(nil, 1, "Version of a from a") }))
+    end)
+
+    it("cutting what is long", function()
+      local found = told({ line(A, 1, ("s"):rep(50), ("n"):rep(50)) })
+      assert.same({ "60 seconds ago  nnnnnnnnnnn~  " .. ("s"):rep(27) .. "~  1 -" }, found)
+    end)
+
+    it("on one line, whatever the summary holds", function()
+      assert.same({ "60 seconds ago  Me  a b  1 -" }, told({ line(A, 1, "a\tb") }))
+    end)
+
+    it("again where lines are left out in between", function()
+      assert.same({
+        "60 seconds ago  Me  first  1 -",
+        "60 seconds ago  Me  first  5 -",
+      }, told({ line(A, 1, "first"), line(A, 5, "first") }))
+    end)
+
+    it("marking those git looked no further back for, but for the first commit", function()
+      local first, second = line(A, 1, "a"), line(B, 2, "b")
+      first.boundary, second.boundary = true, true
+      assert.same({ A, B }, blame.boundaries({ first, first, second }))
+      -- A message may look like a head.
+      local cut = "tree x\nparent " .. B .. "\nauthor a\n\nm\n"
+      local root = "tree x\nauthor a\n\nparent x\n" .. A .. " commit 5\n"
+      blame.look_past_roots(
+        { first, second },
+        ("%s commit %d\n%s\n%s commit %d\n%s\n"):format(A, #cut, cut, B, #root, root)
+      )
+      assert.same(
+        { "^60 seconds ago  Me  a  1 -", "60 seconds ago   Me  b  2 -" },
+        told({ first, second })
+      )
+    end)
+  end)
+
+  it("leaves the form to git where an option chooses it", function()
+    for _, options in ipairs({
+      { "-s" },
+      { "-ws" },
+      { "--date=short" },
+      { "--date", "short" },
+      { "-we" },
+      { "--abbrev=4" },
+      { "--show-name" },
+      { "-M5n" },
+      { "--color-lines" },
+    }) do
+      assert.equal(true, blame.formed(options), options[1])
+    end
+    for _, options in ipairs({
+      {},
+      { "-w" },
+      { "-M" },
+      { "-C5" },
+      { "-L", "1,2" },
+      { "-Lsub,+3" },
+      { "-S", "-s" },
+      { "--ignore-rev=ab" },
+      { "--first-parent" },
+    }) do
+      assert.equal(false, blame.formed(options), options[1] or "none")
+    end
   end)
 
   it("finds the row of a line of the file where a part of it is shown", function()

@@ -574,8 +574,8 @@ end
 local SELECTED_SIGN, SELECTED_COLUMN = "GinSelectedSign", "GinSelectedColumn"
 
 function M.highlight_selected(bufnr, lnums, column)
-  -- Above the cursor entry and the cursor commit, placed with the default,
-  -- so that the line under the cursor shows as selected.
+  -- Above the cursor entry, placed with the default, so that the line under
+  -- the cursor shows as selected.
   sign_lines(bufnr, "GinSelected", lnums, 11)
   for _, name in ipairs({ SELECTED_SIGN, SELECTED_COLUMN }) do
     if vim.fn.empty(vim.fn.prop_type_get(name)) == 1 then
@@ -592,10 +592,6 @@ function M.highlight_selected(bufnr, lnums, column)
     local name = chunk.group and SELECTED_SIGN or SELECTED_COLUMN
     vim.fn.prop_add(lnum, 1, vim.dict({ type = name, bufnr = bufnr, text = chunk.text }))
   end
-end
-
-function M.highlight_commit(bufnr, lnums)
-  sign_lines(bufnr, "GinCursorCommit", lnums)
 end
 
 return M

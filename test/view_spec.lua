@@ -264,13 +264,4 @@ describe("gin.view.cursor_moved", function()
     view.cursor_moved(host, bufnr)
     assert.equal(false, host.highlighted[bufnr])
   end)
-
-  it("highlights every line the commit under the cursor wrote, where they lie apart", function()
-    local host, gin = setup()
-    local name = "gin:///repo;view=lines#a.lua"
-    local bufnr = read(host, gin, name, "aaa 1) x\nbbb 2) y\naaa 3) z\n")
-    host.cursors[bufnr] = 3
-    view.cursor_moved(host, bufnr)
-    assert.same({ 1, 3 }, host.commit_highlighted[bufnr])
-  end)
 end)

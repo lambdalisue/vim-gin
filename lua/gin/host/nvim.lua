@@ -268,8 +268,8 @@ function M.highlight_selected(bufnr, lnums, column)
   for _, lnum in ipairs(lnums) do
     vim.api.nvim_buf_set_extmark(bufnr, selected, lnum - 1, 0, {
       line_hl_group = "GinSelected",
-      -- Above the cursor entry and the cursor commit, which are put with
-      -- the default, so that the line under the cursor shows as selected.
+      -- Above the cursor entry, which is put with the default, so that the
+      -- line under the cursor shows as selected.
       priority = 4097,
     })
   end
@@ -282,17 +282,6 @@ function M.highlight_selected(bufnr, lnums, column)
       -- priority first: below the default of the annotations, so that they
       -- come after the column.
       priority = 0,
-    })
-  end
-end
-
-local cursor_commit = vim.api.nvim_create_namespace("gin-cursor-commit")
-
-function M.highlight_commit(bufnr, lnums)
-  vim.api.nvim_buf_clear_namespace(bufnr, cursor_commit, 0, -1)
-  for _, lnum in ipairs(lnums) do
-    vim.api.nvim_buf_set_extmark(bufnr, cursor_commit, lnum - 1, 0, {
-      line_hl_group = "GinCursorCommit",
     })
   end
 end

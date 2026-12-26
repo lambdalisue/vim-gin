@@ -132,15 +132,11 @@
 ---Highlight lines `first`..`last` of `bufnr` whole, as GinCursorEntry, in
 ---place of those highlighted before; with no lines, highlight none.
 ---@field highlight_lines fun(bufnr: integer, first?: integer, last?: integer)
----Highlight `lnums` of `bufnr` whole, as GinSelected, over GinCursorEntry and
----GinCursorCommit where they fall on the same line, in place of those
----highlighted before. With `column`, put a column before every line, as
+---Highlight `lnums` of `bufnr` whole, as GinSelected, over GinCursorEntry
+---where they fall on the same line, in place of those highlighted before. With `column`, put a column before every line, as
 ---virtual text ahead of any other: `column.text` and a space, as
 ---GinSelectedSign, on `column.lnums`, and as many blank cells on the others.
 ---@field highlight_selected fun(bufnr: integer, lnums: integer[], column?: { lnums: integer[], text: string })
----Highlight `lnums` of `bufnr` whole, as GinCursorCommit, in place of
----those highlighted before.
----@field highlight_commit fun(bufnr: integer, lnums: integer[])
 ---The window showing `bufnr`, the current one when it does: its size in
 ---cells, the columns before the text (the sign, number and fold columns),
 ---the row of the cursor in it counted from 1, whether it wraps lines, and

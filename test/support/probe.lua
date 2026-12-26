@@ -56,7 +56,6 @@ local lines = {
   flags = { "-s", "-l", "--root" },
   filetype = "gin-lines",
   commits = true,
-  scattered_commits = true,
   blocks = block.commits,
   decorate = function(meta)
     for lnum, line in ipairs(meta.lines) do

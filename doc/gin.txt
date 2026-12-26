@@ -67,6 +67,8 @@ Keys that mean something else now ~
 	status	<CR>		open the file		show the diff; <S-CR>
 							or gf opens the file
 	branch	<CR>		switch			show the log; i switches
+	blame	<CR>		blame at the commit	show the commit; gp
+				of the line		blames the file before it
 
 Keys that are gone ~
 
@@ -86,8 +88,8 @@ Commands ~
   worktree on the right. |:w| in the middle stages and closes.
 - |:GinChaperon| shows OURS on the left and THEIRS on the right, the other way
   round than before, and has no supplementary windows.
-- |:GinBlame| is one buffer with what git blame tells before each line,
-  rather than three windows.
+- |:GinBlame| is one buffer with who wrote the lines told before them, rather
+  than three windows, and starts from the worktree rather than from HEAD.
 - |:GinLog| without a format is a graph of one line for each commit.
 - |:GinEdit| without an argument edits the current file as it is staged.
 - `%` and quotes: arguments are split as a shell does (|gin-arguments|), and
@@ -305,9 +307,15 @@ of the buffer list. To have it another way: >vim
 							*:GinBlame*
 :GinBlame[!] [++option...] [{flags}] [{commit}] [[--] {path}]
 	The file {path}, by default that of the current buffer, as it is in
-	{commit}, or in the worktree, highlighted as the file is. What
-	`git blame {flags}` prints before each line is shown there as virtual
-	text, so searching and yanking find the file alone.
+	{commit}, or in the worktree, highlighted as the file is. When, by
+	whom and what for the lines were written is told before the first of
+	each run of lines of one commit, as virtual text, so searching and
+	yanking find the file alone. With an option that chooses what git
+	prints there, such as `--date` or `-s`, or a setting such as
+	`blame.date`, what `git blame` prints shows before every line. To have
+	that always: >vim
+		let g:gin_blame_persistent_args = ['--date=iso']
+<
 
 							*:GinBranch*
 :GinBranch[!] [++option...] [{args}]
@@ -817,9 +825,6 @@ Each links by default to the group beside it.
 							*hl-GinCursorEntry*
 GinCursorEntry		|hl-CursorLine|	the lines of the entry under the
 					cursor
-							*hl-GinCursorCommit*
-GinCursorCommit		|hl-CursorLine|	in |:GinBlame|, every line the commit
-					of the line wrote
 							*hl-GinSelected*
 GinSelected		|hl-Visual|	the lines of a selected commit
 							*hl-GinSelectedSign*

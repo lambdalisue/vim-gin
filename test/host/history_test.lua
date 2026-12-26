@@ -298,6 +298,51 @@ return {
     end,
   },
   {
+    "blame tells the summary of a commit once for each run of its lines",
+    function()
+      local dir = h.repository()
+      h.git(dir, "config", "user.name", "Me")
+      h.write(dir .. "/a.lua", { "one", "two\r", "three" })
+      h.commit(dir, "first")
+      h.write(dir .. "/a.lua", { "one", "two\r", "three", "four" })
+      h.ex("silent! only")
+      open("GinBlame a.lua", "blame")
+      h.eq({ "one", "two", "three", "four" }, h.lines())
+      local function told(lnum)
+        local meta = require("gin.view").meta(require("gin.host"), vim.fn.bufnr())
+        local text = ""
+        for _, chunk in ipairs(assert(meta).data.annotations[lnum]) do
+          text = text .. chunk.text
+        end
+        return text
+      end
+      h.truthy(told(1):find("^%d+ seconds? ago +Me  first +1 ╭$"), told(1))
+      h.truthy(told(2):find("^ +2 │$"), told(2))
+      h.truthy(told(3):find("^ +3 ╰$"), told(3))
+      h.truthy(told(4):find("^Not committed yet +4 ─$"), told(4))
+      h.truthy(before(4):find("Not committed yet", 1, true), before(4))
+      h.press("^two", "<CR>")
+      h.view("show")
+
+      h.git(dir, "config", "i18n.logOutputEncoding", "ISO-8859-1")
+      h.git(dir, "commit", "--quiet", "-a", "-m", "résumé")
+      h.write(dir .. "/a.lua", { "one", "two\r", "three", "four", "five" })
+      h.git(dir, "commit", "--quiet", "-a", "-m", "last")
+      open("GinBlame HEAD^! a.lua", "blame")
+      h.truthy(told(1):find("^%^%d+ seconds? ago +Me  résumé +1 ╭$"), told(1))
+      h.truthy(told(4):find("^ +4 ╰$"), told(4))
+      h.truthy(told(5):find("^%d+ seconds? ago +Me  last +5 ─$"), told(5))
+
+      h.git(dir, "config", "blame.date", "short")
+      open("GinBlame! a.lua", "blame")
+      h.eventually(function()
+        return told(2):find("%(Me +%d+%-%d+%-%d+ 2%)") ~= nil
+      end, function()
+        return told(2)
+      end)
+    end,
+  },
+  {
     "blame shows the file, and who wrote each line before it",
     function()
       local dir = repository()

@@ -234,7 +234,9 @@ return {
       h.ex("call cursor(1, 1) | doautocmd CursorMoved")
       local win = area()
       h.eq(win.top + win.height - 5, showing("add f").top)
-      h.ex("call cursor(9, 1) | doautocmd CursorMoved")
+      -- A Vim that draws no screen does not know how far the window reaches,
+      -- and scrolls the line to its top: scroll it back.
+      h.ex([[call cursor(9, 1) | execute "normal! 8\<C-y>" | doautocmd CursorMoved]])
       h.eq(win.top, showing("end f").top)
       h.eq({ above = 0, below = 0, right = 0, width = 0 }, room())
       reset()

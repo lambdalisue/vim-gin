@@ -60,7 +60,6 @@ local VIEWS = {
 ---@field title? string[] the git words its title names in place of `command`
 ---@field line_items? boolean each line stands for one thing, so the line under the cursor is highlighted as an entry would be
 ---@field entries_span_lines? boolean an entry, such as a commit of the log, takes several lines, all highlighted while the cursor is on one
----@field scattered_commits? boolean the lines a commit wrote lie apart, as in an annotation, and are all highlighted while the cursor is on one
 ---@field marks_heads? boolean a selected commit is highlighted on the first line of its entry alone, as its lines fill the buffer
 ---@field blocks? fun(meta: gin.ViewMeta): integer[] the first lines of the blocks ]] and [[ move between, in order, as gin.view.block finds them
 ---@field detail? gin.ViewDetail what the detail panel tells of the entry under the cursor, as gin.view.detail shows it
@@ -526,47 +525,12 @@ function M.show_selected_of(host, root)
   end
 end
 
----Highlight every line written by the commit of the line under the cursor
----of `bufnr`, in a view where those lines lie apart.
----@param host gin.Host
----@param bufnr integer
----@param meta gin.ViewMeta
-local function highlight_commit(host, bufnr, meta)
-  local lnum = host.line(bufnr)
-  local view = view_of(meta.parsed)
-  local id = lnum and commit_of(view, meta.entries[lnum])
-  local s = state(host, bufnr)
-  local shown = s.commit
-  -- Moving within the lines of one commit is the common case: go through
-  -- the whole buffer again only when the commit, or the read, is another.
-  if shown and shown.meta == meta and shown.id == id then
-    return
-  end
-  if not id and not shown then
-    return
-  end
-  local lnums = {}
-  if id then
-    for l, e in ipairs(meta.entries) do
-      if commit_of(view, e) == id then
-        lnums[#lnums + 1] = l
-      end
-    end
-  end
-  host.highlight_commit(bufnr, lnums)
-  s.commit = id and { meta = meta, id = id } or nil
-end
-
 ---Highlight the lines of the entry under the cursor of `bufnr`, in a view
 ---whose entries span lines.
 ---@param host gin.Host
 ---@param bufnr integer
 function M.cursor_moved(host, bufnr)
   local meta = M.meta(host, bufnr)
-  if meta and M.get(meta.view).scattered_commits then
-    highlight_commit(host, bufnr, meta)
-    return
-  end
   if meta and M.get(meta.view).line_items then
     local lnum = host.line(bufnr)
     if lnum then

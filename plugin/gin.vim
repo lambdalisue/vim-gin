@@ -56,7 +56,6 @@ command! -bar -nargs=0 GinTcd call luaeval('require("gin.host.entry").cd("tcd")'
 
 function! s:highlight() abort
   highlight default link GinCursorEntry CursorLine
-  highlight default link GinCursorCommit CursorLine
   highlight default link GinSelected Visual
   highlight default link GinSelectedSign Special
   highlight default link GinDetailBody Normal
