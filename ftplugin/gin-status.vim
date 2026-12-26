@@ -3,28 +3,8 @@ if exists('b:did_ftplugin')
 endif
 let b:did_ftplugin = 1
 
-setlocal nobuflisted
-setlocal nolist nospell
-setlocal nowrap nofoldenable
-setlocal nomodeline
+setlocal nolist nospell nomodeline
+setlocal nowrap nofoldenable nobuflisted
 
-if !get(g:, 'gin_status_disable_default_mappings')
-  map <buffer><nowait> a <Plug>(gin-action-choice)
-  map <buffer><nowait> . <Plug>(gin-action-repeat)
-  nmap <buffer><nowait> ? <Plug>(gin-action-help)
-
-  map <buffer><nowait> <Return> <Plug>(gin-action-edit)zv
-
-  map <buffer><nowait> dd <Plug>(gin-action-diff:smart)
-
-  map <buffer><nowait> pp <Plug>(gin-action-patch)
-
-  map <buffer><nowait> !! <Plug>(gin-action-chaperon)
-
-  map <buffer><nowait> << <Plug>(gin-action-stage)
-  map <buffer><nowait> >> <Plug>(gin-action-unstage)
-  map <buffer><nowait> == <Plug>(gin-action-stash)
-
-  nmap <buffer><nowait> yy <Plug>(gin-action-yank:path)
-  vmap <buffer><nowait> y <Plug>(gin-action-yank:path)<Esc>
-endif
+" Without it, ftplugin.vim leaves out a buffer read again after it was unloaded.
+let b:undo_ftplugin = 'setlocal list< spell< modeline< wrap< foldenable< buflisted<'

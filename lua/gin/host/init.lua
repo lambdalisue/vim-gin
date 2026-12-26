@@ -1,0 +1,201 @@
+---The editor services the core is given. Callbacks are always called on the
+---main loop, where the editor can be used freely.
+---@class gin.Host
+---@field name "nvim"|"vim"
+---Whether `open_detail` draws the `footer` of a panel in its bottom border;
+---where it does not, the core draws it on the last row inside.
+---@field detail_footer boolean
+---Run `argv` without a shell; `on_exit` receives its whole output. `env`
+---adds to the editor's environment, and `stdin` is written to the process
+---whole, which otherwise gets no input at all.
+---`on_stderr` receives each line of stderr as soon as it is printed, as well
+---as the whole of it in the result.
+---@field run fun(argv: string[], opts: { cwd?: string, env?: table<string, string>, stdin?: string, on_stderr?: fun(line: string) }, on_exit: fun(result: gin.RunResult))
+---Process events until `cond` holds or `timeout` ms pass; false on timeout.
+---@field wait fun(timeout: integer, cond: fun(): boolean): boolean
+---Show `text`, which may span lines, and record it in the message history.
+---@field echo fun(text: string, hl?: string)
+---@field cwd fun(): string
+---Absolute path of the current buffer, or "" when it has no name.
+---@field bufname fun(): string
+---`path` with symlinks resolved.
+---@field realpath fun(path: string): string
+---@field is_dir fun(path: string): boolean
+---Whether `path` is a file that can be read.
+---@field is_file fun(path: string): boolean
+---Fire the User autocmd `event` if any is defined.
+---@field doautocmd fun(event: string)
+---A monotonic clock in milliseconds, for measuring how much time passed.
+---@field now fun(): number
+---@field defer fun(ms: integer, fn: fun()): any
+---@field cancel fun(timer: any)
+---Open the buffer `name` with `opener` (`edit` by default) and modifiers
+---such as `botright`, and return its number. A file is read as `args` say,
+---such as ++enc=cp932, also when it is open already, unless it holds edits.
+---@field open fun(name: string, opts: { opener?: string, mods?: string, args?: string[] }): integer
+---Replace the lines of `bufnr`, highlight `highlights` with the `groups` it
+---defines, and make the buffer a read-only scratch buffer of `filetype`.
+---Windows showing the buffer keep their view.
+---@field render fun(bufnr: integer, content: gin.Content)
+---The loaded buffers, their names, as absolute paths too, and whether they
+---hold edits not written.
+---@field buffers fun(): { bufnr: integer, name: string, path?: string, modified: boolean }[]
+---Whether the file at `path` is open with edits, and not read as `args` say.
+---@field misread fun(path: string, args: string[]): boolean
+---The name of `bufnr` while it is loaded, nil otherwise.
+---@field buffer_name fun(bufnr: integer): string?
+---Map <Plug>(gin-action-{name}) on `bufnr` for each name, in normal and
+---visual mode, calling back into vim-gin with the lines acted on. With
+---`defaults`, also map each of its keys to <Plug>(gin-action-{action}) in
+---normal mode or in the mode a key names (third item, such as "x"), unless
+---g:gin_{view}_disable_default_mappings is set or the buffer already maps
+---the key itself. Map <Plug>(gin-{motion}) as well, in normal, visual and
+---operator-pending mode, for each motion `defaults.motions` names (second
+---item, such as "next-block"), calling back into vim-gin with the count
+---typed, and map its keys to it as those of the actions are.
+---@field define_actions fun(bufnr: integer, names: string[], defaults?: { view: string, keys: { [1]: string, [2]: string, [3]?: string }[], motions?: { [1]: string, [2]: string, [3]: string }[] })
+---Offer `names` where the user chooses an action of `bufnr` by name.
+---@field action_names fun(bufnr: integer, names: string[])
+---The mappings local to the current buffer.
+---@field keymaps fun(): { lhs: string, rhs: string, mode: string }[]
+---Ask for a line of text, completed as `completion` says unless it is "", or
+---from the candidates it lists, `text` being there to edit; nil when nothing
+---was entered.
+---@field input fun(prompt: string, completion: string|string[], text?: string): string?
+---Ask a yes-or-no question, no being the answer when none is given.
+---@field confirm fun(prompt: string): boolean
+---Put `text` in `register`, or in the one the user asked for (v:register).
+---@field yank fun(text: string, register?: string)
+---The command that opens the address it is given in the browser of the
+---system; nil where there is none.
+---@field browser fun(): string[]?
+---Change the current directory with `scope`: "cd", "lcd" or "tcd".
+---@field cd fun(scope: "cd"|"lcd"|"tcd", path: string)
+---Whether the user splits windows for diffs vertically.
+---@field vertical fun(): boolean
+---Move the cursor of the window showing `bufnr` to line `lnum`.
+---@field cursor fun(bufnr: integer, lnum: integer)
+---Move the cursor of the current window, when it shows `bufnr`, to line
+---`lnum` as a motion would, leaving where it was in the jumplist.
+---@field jump fun(bufnr: integer, lnum: integer)
+---The lines of `bufnr`, none when it is empty.
+---@field lines fun(bufnr: integer): string[]
+---Put `lines` in place of lines `first` to `last` of `bufnr`.
+---@field replace_lines fun(bufnr: integer, first: integer, last: integer, lines: string[])
+---Mark `bufnr` as written, as a :w that succeeded does.
+---@field mark_saved fun(bufnr: integer)
+---Ask for a line of text without showing it; nil when nothing was entered.
+---@field secret fun(prompt: string): string?
+---A path for temporary files, removed as the editor exits; nil where there
+---are no named pipes.
+---@field tempname fun(): string?
+---The process ID of the editor.
+---@field pid fun(): integer
+---`text` in the encoding `to` rather than `from`, with ? for what cannot be
+---converted; as it is when the editor does not know one of them.
+---@field iconv fun(text: string, from: string, to: string): string
+---Write `text` to the named pipe at `path`, never waiting for its reader.
+---@field answer fun(path: string, text: string)
+---What the file at `path` holds, or nil when there is none.
+---@field read_file fun(path: string): string?
+---Make the file at `path` hold `content`, making its directory as needed.
+---@field write_file fun(path: string, content: string)
+---@field delete_file fun(path: string)
+---Set or clear the executable bit of the file at `path`.
+---@field set_executable fun(path: string, on: boolean)
+---Whether the file at `path` has its executable bit set.
+---@field executable fun(path: string): boolean
+---Whether `path` itself is a symbolic link.
+---@field is_link fun(path: string): boolean
+---Open `middle` between `left` and `right`, all three in diff mode in a new
+---tab page, the cursor in `middle`, each pane named by its title and what it
+---tells in its statusline, or its winbar where the statusline is the user's
+---(g:gin_statusline). With `mappings`, dp in a side puts the hunk of the line
+---into `middle`. Returns the buffers.
+---@field open_panes fun(left: gin.Pane, middle: gin.Pane, right: gin.Pane, mappings: boolean): { left: integer, middle: integer, right: integer }
+---Close the tab page of the window showing `bufnr`, wiping out the vim-gin
+---buffers only it showed, and go to the window showing `back`, if any.
+---@field close_tab fun(bufnr: integer, back?: integer)
+---Take the differences of the windows showing `bufnr` in diff mode anew.
+---@field update_diff fun(bufnr: integer)
+---Wipe out the buffer `bufnr`.
+---@field wipe fun(bufnr: integer)
+---Stop showing `bufnr` and wipe it out: a window showing it shows the buffer
+---named `previous` instead, read again as :edit reads it, when given;
+---otherwise each window showing it closes, and the tab page it was the last
+---window of.
+---@field leave fun(bufnr: integer, previous?: string)
+---Draw the statusline of every window again.
+---@field redraw_statusline fun()
+---The line of the cursor in the window showing `bufnr`, nil when none does.
+---@field line fun(bufnr: integer): integer?
+---Highlight lines `first`..`last` of `bufnr` whole, as GinCursorEntry, in
+---place of those highlighted before; with no lines, highlight none.
+---@field highlight_lines fun(bufnr: integer, first?: integer, last?: integer)
+---Highlight `lnums` of `bufnr` whole, as GinSelected, over GinCursorEntry
+---where they fall on the same line, in place of those highlighted before. With `column`, put a column before every line, as
+---virtual text ahead of any other: `column.text` and a space, as
+---GinSelectedSign, on `column.lnums`, and as many blank cells on the others.
+---@field highlight_selected fun(bufnr: integer, lnums: integer[], column?: { lnums: integer[], text: string })
+---The window showing `bufnr`, the current one when it does: its size in
+---cells, the columns before the text (the sign, number and fold columns),
+---the row of the cursor in it counted from 1, whether it wraps lines, and
+---whether it is the current window; nil when no window shows it.
+---@field window fun(bufnr: integer): { id: any, height: integer, width: integer, textoff: integer, row: integer, wrap: boolean, current: boolean }?
+---The number of cells `text` takes on the screen.
+---@field width fun(text: string): integer
+---The value of g:gin_{name} as a string, nil when it is unset.
+---@field setting fun(name: string): string?
+---The value of g:gin_{name} when it is a dictionary, nil otherwise.
+---@field setting_dict fun(name: string): table<string, any>?
+---The value of g:gin_{name} when it is a list, nil otherwise.
+---@field setting_list fun(name: string): any[]?
+---Show `panel` in a window floating over the window `panel.window`, which
+---takes no focus, in place of the one shown for `bufnr` before.
+---@field open_detail fun(bufnr: integer, panel: gin.DetailPanel)
+---Close the window `open_detail` showed for `bufnr`.
+---@field close_detail fun(bufnr: integer)
+---Make `room` around the lines of `bufnr` as virtual lines or columns, in
+---place of the room made before; nil makes none.
+---@field detail_padding fun(bufnr: integer, room?: gin.DetailRoom)
+---Bring the cursor of the window `winid` out from under the panel `room`
+---is made for: the view scrolls after the cursor moved, and the cursor
+---moves after only the view scrolled.
+---@field detail_keep fun(winid: any, room: gin.DetailRoom)
+---Turn a list handed over by the editor into a Lua table.
+---@field list fun(value: any): any[]
+---Turn a Lua table into a list to hand back to the editor.
+---@field to_list fun(items: any[]): any
+
+---A pane of a tab page that `open_panes` opens.
+---@class gin.Pane
+---@field path string the file it shows, or the name of a vim-gin buffer
+---@field title string its name, such as INDEX
+---@field about string what it is, or what to do with it
+---@field editable? boolean
+---@field args? string[] how to read a file, as of `open`
+
+---@class gin.Content
+---@field lines string[]
+---@field highlights { line: integer, col: integer, end_col: integer, group: string }[] 1-based byte columns, end_col exclusive
+---@field groups table<string, gin.AnsiStyle> the highlight groups to define
+---@field filetype? string
+---@field detect? string a path to take the filetype from, when `filetype` is nil
+---@field title? string a short name for the buffer, kept in b:gin_title
+---@field editable? boolean make the buffer one to edit, which :w hands back through BufWriteCmd
+---@field writable? boolean make the buffer one :w hands back through BufWriteCmd, though not to edit
+---@field modified? boolean leave the buffer modified, so that leaving it asks first
+---@field fresh? boolean the first content since the buffer was loaded, which its filetype has to be set up for anew
+---@field folds? { [1]: integer, [2]: integer }[] line ranges to fold, left open
+---@field annotations? { text: string, group?: string }[][] per line, text shown before it as virtual text, not part of the line, padded so that the lines after it start in one column
+---@field banner? { text: string, group?: string }[][] lines shown above the first as virtual text, not part of the buffer
+
+---@class gin.RunResult
+---@field code integer
+---@field stdout string
+---@field stderr string
+
+if vim.api then
+  return require("gin.host.nvim")
+end
+return require("gin.host.vim")

@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # Coding Guidelines for vim-gin
 
 ## Comments
