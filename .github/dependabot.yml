@@ -1,0 +1,17 @@
+# The flake's only input, nixpkgs, is a channel tarball, which Dependabot
+# does not update.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Adopt a release only after it has been public for a week, so a
+    # compromised or yanked release is usually caught upstream first.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        update-types: [minor, patch]
