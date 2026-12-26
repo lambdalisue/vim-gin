@@ -1,0 +1,5 @@
+describe("gin", function()
+  it("loads on plain Lua, without an editor", function()
+    assert.is_table(require("gin"))
+  end)
+end)
