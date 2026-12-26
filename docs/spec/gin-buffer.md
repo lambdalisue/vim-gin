@@ -43,6 +43,14 @@ Completion offers the `++` options of `:GinBuffer`.
 `++filetype={filetype}`
 : Set the buffer's filetype.
 
+`++enc={encoding}`, `++encoding={encoding}`
+: Read each line that is not in UTF-8 as `{encoding}`, such as `sjis`. An
+  encoding that is no superset of ASCII, such as `iso-2022-jp` or `utf-16`, is
+  refused.
+
+`++ff={fileformat}`, `++fileformat={fileformat}`
+: End lines where `{fileformat}` (`unix`, `dos` or `mac`) ends them.
+
 `++worktree={dir}`
 : Show the worktree that holds `{dir}`.
 

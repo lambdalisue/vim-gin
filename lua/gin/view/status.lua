@@ -152,8 +152,16 @@ actions.patch = {
     if found.path:sub(-1) == "/" then
       error("gin: choose a file rather than a directory", 0)
     end
-    local panes = found.conflict and "gin.command.chaperon" or "gin.command.patch"
-    require(panes).open(ctx.gin, ctx.host, ctx.meta.parsed.root, found.path)
+    local parsed = ctx.meta.parsed
+    local enc = parsed.params.enc
+    local params = type(enc) == "string" and { enc = enc } or {}
+    if found.conflict then
+      local chaperon = require("gin.command.chaperon")
+      chaperon.open(ctx.gin, ctx.host, parsed.root, found.path, params)
+    else
+      local patch = require("gin.command.patch")
+      patch.open(ctx.gin, ctx.host, parsed.root, found.path, nil, params)
+    end
   end,
 }
 

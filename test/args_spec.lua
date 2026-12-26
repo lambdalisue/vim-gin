@@ -1,6 +1,11 @@
 local args = require("gin.args")
 
 describe("gin.args.parse", function()
+  it("takes the last of an option given by its short and its long name", function()
+    assert.same({ enc = "euc-jp" }, (args.parse({ "++enc=sjis", "++encoding=euc-jp" })))
+    assert.same({ ff = "dos" }, (args.parse({ "++fileformat=mac", "++ff=dos" })))
+  end)
+
   it("passes arguments without ++ options through unchanged", function()
     local opts, rest = args.parse({ "log", "-r", "@" })
     assert.same({}, opts)

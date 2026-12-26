@@ -13,6 +13,12 @@ empty.
 What is staged keeps its mode and its line ends, and passes through the
 filters `.gitattributes` names, as with `git add`.
 
+`++enc={encoding}` reads a file that is not in UTF-8, and `:w` stages it in that
+encoding. `++ff={fileformat}` (`unix`, `dos` or `mac`) says where its lines end,
+which is found out otherwise. A file is never staged in another form unseen: one
+that would not be written back as it was read is not offered for editing, and
+`:w` refuses a character the encoding does not have.
+
 `:w` refuses when the file, or its mode, was staged otherwise since it was read, so that
 neither change is lost unseen; `:edit!` reads it again. Files in conflict,
 binary files and symbolic links are not offered for editing.

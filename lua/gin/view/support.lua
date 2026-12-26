@@ -3,6 +3,7 @@
 
 local action = require("gin.action")
 local diff = require("gin.diff")
+local texts = require("gin.text")
 local view = require("gin.view")
 
 local M = {}
@@ -173,6 +174,7 @@ function M.open(ctx, name, argv, opener, line)
   return view.open(ctx.gin, ctx.host, name, argv, {
     cwd = ctx.meta.parsed.root,
     opener = opener,
+    params = { enc = ctx.meta.parsed.params.enc },
     line = line,
   })
 end
@@ -184,7 +186,16 @@ end
 ---@param lnum? integer
 ---@return integer bufnr
 function M.open_file(ctx, path, opener, lnum)
-  local bufnr = ctx.host.open(ctx.meta.parsed.root .. "/" .. path, { opener = opener })
+  local file = ctx.meta.parsed.root .. "/" .. path
+  local enc = ctx.meta.parsed.params.enc
+  local params, args = type(enc) == "string" and { enc = enc } or {}, nil
+  local fits, wrong = pcall(texts.check_file, ctx.host, ctx.host.read_file(file) or "", params)
+  if fits then
+    args = texts.file_args(ctx.host, file, params)
+  else
+    ctx.host.echo(tostring(wrong), "WarningMsg")
+  end
+  local bufnr = ctx.host.open(file, { opener = opener, args = args })
   if lnum then
     ctx.host.cursor(bufnr, lnum)
   end

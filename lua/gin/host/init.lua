@@ -30,8 +30,9 @@
 ---@field defer fun(ms: integer, fn: fun()): any
 ---@field cancel fun(timer: any)
 ---Open the buffer `name` with `opener` (`edit` by default) and modifiers
----such as `botright`, and return its number.
----@field open fun(name: string, opts: { opener?: string, mods?: string }): integer
+---such as `botright`, and return its number. A file is read as `args` say,
+---such as ++enc=cp932, also when it is open already, unless it holds edits.
+---@field open fun(name: string, opts: { opener?: string, mods?: string, args?: string[] }): integer
 ---Replace the lines of `bufnr`, highlight `highlights` with the `groups` it
 ---defines, and make the buffer a read-only scratch buffer of `filetype`.
 ---Windows showing the buffer keep their view.
@@ -39,6 +40,8 @@
 ---The loaded buffers, their names, as absolute paths too, and whether they
 ---hold edits not written.
 ---@field buffers fun(): { bufnr: integer, name: string, path?: string, modified: boolean }[]
+---Whether the file at `path` is open with edits, and not read as `args` say.
+---@field misread fun(path: string, args: string[]): boolean
 ---The name of `bufnr` while it is loaded, nil otherwise.
 ---@field buffer_name fun(bufnr: integer): string?
 ---Map <Plug>(gin-action-{name}) on `bufnr` for each name, in normal and
@@ -88,6 +91,9 @@
 ---@field tempname fun(): string?
 ---The process ID of the editor.
 ---@field pid fun(): integer
+---`text` in the encoding `to` rather than `from`, with ? for what cannot be
+---converted; as it is when the editor does not know one of them.
+---@field iconv fun(text: string, from: string, to: string): string
 ---Write `text` to the named pipe at `path`, never waiting for its reader.
 ---@field answer fun(path: string, text: string)
 ---What the file at `path` holds, or nil when there is none.
@@ -171,6 +177,7 @@
 ---@field title string its name, such as INDEX
 ---@field about string what it is, or what to do with it
 ---@field editable? boolean
+---@field args? string[] how to read a file, as of `open`
 
 ---@class gin.Content
 ---@field lines string[]

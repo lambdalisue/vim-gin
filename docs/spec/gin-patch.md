@@ -1,8 +1,10 @@
 # :GinPatch
 
-`:GinPatch [++worktree={dir}] [{commit}] [{path}]` opens a file in three panes in a tab page of
+`:GinPatch [++option...] [{commit}] [{path}]` opens a file in three panes in a tab page of
 their own: as it is in `{commit}`, the last one by default, as it is staged,
-and the file itself. The arguments are read as `:GinEdit` reads them.
+and the file itself. The arguments, and `++worktree`, `++enc` and `++ff`,
+are read as `:GinEdit` reads them. Nothing opens where
+the encoding does not fit one of the three.
 
 The pane in the middle, INDEX, is edited to hold what is to be staged:
 

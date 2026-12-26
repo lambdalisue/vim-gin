@@ -5,6 +5,7 @@
 local ansi = require("gin.ansi")
 local args = require("gin.args")
 local bufname = require("gin.bufname")
+local texts = require("gin.text")
 local title = require("gin.view.title")
 local worktree = require("gin.worktree")
 
@@ -41,7 +42,7 @@ local VIEWS = {
 ---@field commits? boolean its entries stand for commits, each naming the commit first, by its full ID
 ---@field prepare? fun(argv: string[]): string[] the git arguments the user's arguments stand for, by default themselves
 ---@field fetch? fun(gin: gin.Api, parsed: gin.Bufname, opts: gin.GitOptions, on_exit: fun(result: gin.RunResult, data?: table), host: gin.Host) find out the text by itself, in place of running `command`, with what the view needs to know of it, as the `data` of the read
----@field content? boolean the text is the content of a file, shown as it is, whose line ends are kept in the `data` of the read: `crlf` when every line ends with a carriage return, taken off, and `no_eol` when the last ends with no newline
+---@field content? boolean the text is the content of a file, shown as it is, whose line ends are kept in the `data` of the read, as gin.TextEnds
 ---@field live? boolean it shows the files of the worktree, which change without a trace in the repository, and so is read again whenever it is come back to
 ---@field tally? fun(meta: gin.ViewMeta, glyphs: gin.Glyphs): string? what the lines read come to, for the statusline
 ---@field decorate? fun(meta: gin.ViewMeta, host: gin.Host) tell what the lines read stand for, in `entries`, and compute view-specific data from them
@@ -233,20 +234,6 @@ function M.open(gin, host, view, argv, opts)
   return bufnr
 end
 
----@param text string
----@return string[]
-local function split_lines(text)
-  local lines = {}
-  for line in text:gmatch("([^\n]*)\n") do
-    lines[#lines + 1] = line
-  end
-  local rest = text:match("[^\n]*$")
-  if rest ~= "" then
-    lines[#lines + 1] = rest
-  end
-  return lines
-end
-
 ---The git arguments that fill a buffer of `view`.
 ---@param view gin.View
 ---@param user_argv string[]
@@ -262,32 +249,35 @@ local function command_line(view, user_argv)
   return argv
 end
 
----Take the line ends of a file off its `lines`, telling them in `data`.
----@param lines string[]
+---The lines of the file git printed as `result` for `view`, with what it
+---takes to write them kept in `data`; what is wrong with it instead when
+---they are to be edited but would not be written back as they were.
+---@param host gin.Host
+---@param view gin.View
+---@param params table<string, string|true>
 ---@param text string
 ---@param data table
-local function take_line_ends(lines, text, data)
-  data.no_eol = text ~= "" and text:sub(-1) ~= "\n" or nil
-  if #lines == 0 then
-    return
+---@return string[]? lines
+---@return string? wrong
+local function file_lines(host, view, params, text, data)
+  local read, lines, ends =
+    pcall(view.editable and texts.read_whole or texts.read, host, text, params)
+  if not read then
+    return nil, tostring(lines)
   end
-  for i, line in ipairs(lines) do
-    if line:sub(-1) ~= "\r" and not (data.no_eol and i == #lines) then
-      return
-    end
+  for key, value in pairs(ends) do
+    data[key] = value
   end
-  data.crlf = lines[1]:sub(-1) == "\r" or nil
-  for i, line in ipairs(lines) do
-    lines[i] = line:gsub("\r$", "")
-  end
+  return lines
 end
 
 ---Run git, and hand what it prints on success through `processor`.
 ---@param gin gin.Api
 ---@param host gin.Host
 ---@param processor string
+---@param enc string|true|nil
 ---@return fun(argv: string[], opts: gin.GitOptions, on_exit: fun(result: gin.RunResult))
-local function processed(gin, host, processor)
+local function processed(gin, host, processor, enc)
   local command = args.split(processor)
   return function(argv, opts, on_exit)
     gin.git(argv, opts, function(result)
@@ -295,7 +285,8 @@ local function processed(gin, host, processor)
         on_exit(result)
         return
       end
-      host.run(command, { cwd = opts.cwd, stdin = result.stdout }, on_exit)
+      local text = texts.readable(host, result.stdout, enc)
+      host.run(command, { cwd = opts.cwd, stdin = text }, on_exit)
     end)
   end
 end
@@ -332,24 +323,27 @@ function M.read(gin, host, bufnr, name)
     or view.fetch and function(_, opts, on_exit)
       view.fetch(gin, parsed, opts, on_exit, host)
     end
-    or type(processor) == "string" and processed(gin, host, processor)
+    or type(processor) == "string" and processed(gin, host, processor, parsed.params.enc)
     or gin.git
   ---@cast run fun(argv: string[], opts: gin.GitOptions, on_exit: fun(result: gin.RunResult, data?: table))
   run(command_line(view, parsed.argv), { cwd = parsed.root, color = color }, function(result, data)
     if not current() then
       return
     end
-    local text = result.stdout
-    if result.code ~= 0 then
-      text = text .. result.stderr
-    end
-    local raw = split_lines(text)
     data = data or {}
-    if view.content and result.code == 0 then
-      take_line_ends(raw, text, data)
+    local failed, raw = result.code ~= 0, nil
+    if view.content and not failed then
+      local wrong
+      raw, wrong = file_lines(host, view, parsed.params, result.stdout, data)
+      if not raw then
+        failed, raw = true, { wrong }
+      end
+    else
+      local text = result.stdout .. (failed and result.stderr or "")
+      raw = texts.split(texts.with_newlines(text, parsed.params.ff))
     end
     -- What git says went wrong is not to be edited and handed back.
-    local editable = view.editable and result.code == 0
+    local editable = view.editable and not failed
     local lines, spans = raw, {}
     -- An editable buffer holds text to hand back as it is, which git does
     -- not color: what looks like an escape sequence there is the text's.
@@ -368,6 +362,17 @@ function M.read(gin, host, bufnr, name)
     }
     if view.decorate then
       view.decorate(meta, host)
+    end
+    -- After it, as the names of files are to be handed back to git.
+    if not view.content and not processor then
+      local of_diff = meta.data.diff and meta.data.diff.lines
+      texts.make_readable(host, meta.lines, meta.spans, parsed.params.enc, function(lnum)
+        local line = of_diff and of_diff[lnum]
+        if of_diff then
+          return line ~= nil and (line.old or line.new) ~= nil
+        end
+        return meta.data.blame ~= nil or meta.lines[lnum]:find("^[+-]") ~= nil
+      end)
     end
     local groups = {}
     local function group_of(style)
@@ -749,6 +754,10 @@ M.OPTIONS = {
   filetype = "value",
   processor = "value",
   worktree = "value",
+  enc = "value",
+  encoding = "value",
+  ff = "value",
+  fileformat = "value",
 }
 
 ---Open `view` for the arguments of its Ex command as typed.
@@ -771,6 +780,7 @@ function M.command(gin, host, view, words, opts)
     processor = type(processor) == "string" and processor or nil,
     monochrome = options.monochrome ~= nil,
     cwd = type(dir) == "string" and dir or nil,
+    params = texts.params(host, options),
     mods = opts.mods,
     reload = opts.bang,
   })

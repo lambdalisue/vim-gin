@@ -4,9 +4,9 @@
 local action = require("gin.action")
 local conflict = require("gin.conflict")
 local chaperon = require("gin.command.chaperon")
-local index = require("gin.index")
 local panes = require("gin.view.panes")
 local support = require("gin.view.support")
+local texts = require("gin.text")
 
 local actions = {}
 panes.actions(actions, "OURS", "THEIRS")
@@ -30,9 +30,10 @@ local function base_of(ctx, one, conflicts)
   for _, stage in ipairs({ 2, 1, 3 }) do
     argv[#argv + 1] = support.ask(ctx, { "rev-parse", (":%d:%s"):format(stage, path) })
   end
-  local told, lines = support.query(ctx, argv).stdout, {}
-  for line in told:gmatch("([^\n]*)\n") do
-    lines[#lines + 1] = ctx.meta.data.crlf and line:gsub("\r$", "") or line
+  local told = support.query(ctx, argv).stdout
+  local lines = texts.read(ctx.host, told, { enc = ctx.meta.parsed.params.enc, ff = "unix" })
+  for i, line in ipairs(lines) do
+    lines[i] = ctx.meta.data.eol and line:gsub("\r$", "") or line
   end
   return conflict.base_among(one, conflicts, conflict.parse(lines))
     or error("gin: git does not tell the base; set merge.conflictStyle to diff3 for it", 0)
@@ -82,7 +83,7 @@ return {
     if chaperon.read(gin, host, parsed.root, parsed.argv[1]) ~= meta.data.read then
       error(("gin: %s changed since it was read; :e! reads it again"):format(parsed.argv[1]), 0)
     end
-    local text = index.text(host.lines(bufnr), meta.data)
+    local text = texts.write(host.lines(bufnr), meta.data)
     host.write_file(file, text)
     meta.data.read = text
     host.mark_saved(bufnr)

@@ -39,10 +39,79 @@ function M.is_dir(path)
   return vim.fn.isdirectory(path) == 1
 end
 
+---Whether `value` is what the buffer `bufnr` has for `option`; an encoding
+---goes by several names, of which the editor keeps its own.
+---@param bufnr integer
+---@param option string
+---@param value string
+---@return boolean
+local function is_set(bufnr, option, value)
+  local set = vim.fn.getbufvar(bufnr, option)
+  if set == value or option ~= "&fileencoding" then
+    return set == value
+  end
+  local sample = {}
+  for byte = 0x80, 0xFE do
+    sample[#sample + 1] = string.char(byte) .. " " .. string.char(byte, 0xB1)
+  end
+  local text = table.concat(sample, " ")
+  set = set == "" and "utf-8" or set
+  return M.iconv(text, value, "utf-8") == M.iconv(text, set, "utf-8")
+end
+
+---Whether the buffer `bufnr` was read as `args` say.
+---@param bufnr integer
+---@param args string[]
+---@return boolean
+local function is_read_as(bufnr, args)
+  local options = { ["++enc"] = "&fileencoding", ["++ff"] = "&fileformat" }
+  for _, word in ipairs(args) do
+    local name, value = word:match("^(%S-)=(.*)$")
+    if not is_set(bufnr, options[name], value) then
+      return false
+    end
+  end
+  return true
+end
+
+function M.misread(path, args)
+  for bufnr = 1, vim.fn.bufnr("$") do
+    if
+      vim.fn.bufloaded(bufnr) == 1
+      and vim.fn.getbufvar(bufnr, "&modified") == 1
+      and vim.fn.fnamemodify(vim.fn.bufname(bufnr), ":p") == path
+    then
+      return not is_read_as(bufnr, args)
+    end
+  end
+  return false
+end
+
+---Read the file in the current window as `args` say, unless it was. The
+---options of the command that opens it do nothing to a buffer already loaded.
+---@param args? string[]
+local function read_as(args)
+  if not args or is_read_as(vim.fn.bufnr(), args) then
+    return
+  elseif vim.fn.eval("&modified") == 1 then
+    M.ex(
+      "echohl WarningMsg | echomsg 'gin: the file holds edits, and is left as it was read' | echohl None"
+    )
+    return
+  end
+  local words = {}
+  for i, word in ipairs(args) do
+    local name, value = word:match("^(%S-)=(.*)$")
+    words[i] = name .. "=" .. M.fnameescape(value) .. " "
+  end
+  M.ex("silent edit " .. table.concat(words))
+end
+
 function M.open(name, opts)
   -- `:edit` of the current buffer would unload and read it again, dropping
   -- its folds and duplicating a reload the caller asked for.
   if (opts.opener or "edit") == "edit" and (opts.mods or "") == "" and vim.fn.bufname() == name then
+    read_as(opts.args)
     return vim.fn.bufnr()
   end
   local command = (opts.opener or "edit") .. " " .. M.fnameescape(name)
@@ -50,6 +119,7 @@ function M.open(name, opts)
     command = opts.mods .. " " .. command
   end
   M.ex(command)
+  read_as(opts.args)
   return vim.fn.bufnr()
 end
 
@@ -311,6 +381,17 @@ end
 -- writefile(), which turn a NUL into a newline and back, so that a binary
 -- file would come out changed.
 
+---@param text string
+---@param from string
+---@param to string
+---@return string
+function M.iconv(text, from, to)
+  -- A NUL ends a string of Vim.
+  return (text:gsub("[^%z]+", function(part)
+    return vim.fn.iconv(part, from, to)
+  end))
+end
+
 ---@param path string
 ---@return string?
 function M.read_file(path)
@@ -393,6 +474,7 @@ function M.open_panes(left, middle, right, mappings, to_dict)
   wins.left = vim.fn.win_getid()
   vim.fn.win_gotoid(wins.middle)
   M.ex("silent rightbelow vsplit " .. names.right)
+  read_as(right.args)
   wins.right = vim.fn.win_getid()
   -- The statusline is the user's where they keep it in views; the winbar,
   -- where there is one, then names the pane instead.

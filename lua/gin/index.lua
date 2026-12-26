@@ -1,6 +1,8 @@
 -- The files of the index: what the next commit takes of each, read and
 -- written without touching the files of the worktree.
 
+local texts = require("gin.text")
+
 local M = {}
 
 ---@class gin.IndexEntry
@@ -57,6 +59,17 @@ function M.cat(gin, root, spec, path, on_exit)
   end)
 end
 
+---What the object `spec` holds, as it would be checked out; nothing when
+---there is no such object.
+---@param gin gin.Api
+---@param root string
+---@param spec string as of `cat`
+---@return string
+function M.text(gin, root, spec)
+  local result = gin.git({ "cat-file", "--filters", spec }, { cwd = root })
+  return result.code == 0 and result.stdout or ""
+end
+
 ---Read `path` in the index, empty when the index has no such file; the
 ---`entry` it was read from is told for `write` to compare with.
 ---@param gin gin.Api
@@ -91,35 +104,25 @@ local function check(result)
   return result
 end
 
----The text `lines` stand for, ended as the file was read.
----@param lines string[]
----@param ends { no_eol?: boolean, crlf?: boolean }
----@return string
-function M.text(lines, ends)
-  if #lines == 0 then
-    return ""
-  end
-  local eol = ends.crlf and "\r\n" or "\n"
-  return table.concat(lines, eol) .. (ends.no_eol and "" or eol)
-end
-
----The text `lines` stand for, as above. The same lines as
+---The text `lines` stand for, written as the file was read. The same lines as
 ---the file of the worktree has end as they do there, so that taking all of
 ---its change leaves none behind.
 ---@param host gin.Host
 ---@param file string
 ---@param lines string[]
----@param ends { no_eol?: boolean, crlf?: boolean }
+---@param ends gin.TextEnds
 ---@return string
+---@return gin.TextEnds used
 local function text_of(host, file, lines, ends)
   local there = host.read_file(file)
+  ends = texts.beside(ends, there)
   for _, no_eol in ipairs({ true, false }) do
-    local text = M.text(lines, { crlf = ends.crlf, no_eol = no_eol })
+    local text = texts.write(lines, { eol = ends.eol, encode = ends.encode, no_eol = no_eol })
     if there == text then
-      return text
+      return text, ends
     end
   end
-  return M.text(lines, ends)
+  return texts.write(lines, ends), ends
 end
 
 ---What keeps `git hash-object` from turning the line ends of `text` that
@@ -178,7 +181,7 @@ end
 ---@param root string
 ---@param path string
 ---@param lines string[]
----@param data { entry?: gin.IndexEntry, no_eol?: boolean, crlf?: boolean }
+---@param data gin.TextEnds|{ entry?: gin.IndexEntry }
 function M.write(gin, host, root, path, lines, data)
   local listed = check(gin.git(ls_files(path), { cwd = root }))
   local now, refused = entry_of(listed.stdout, path)
@@ -197,14 +200,16 @@ function M.write(gin, host, root, path, lines, data)
   if not before and host.is_link(file) then
     error(("gin: %s is a symbolic link, staged as a whole"):format(path), 0)
   end
-  local argv, entry
+  local argv, entry, written, used
   if #lines == 0 and not host.is_file(file) then
     if not before then
       return
     end
     argv = { "update-index", "--force-remove", "--", path }
   else
-    local text = text_of(host, file, lines, data)
+    local text
+    text, used = text_of(host, file, lines, data)
+    written = text
     local hash = {}
     local flags, options = keeping_ends(gin, root, path, text, before)
     for _, list in ipairs({ flags, { "hash-object", "-w", "--stdin" }, options }) do
@@ -236,6 +241,9 @@ function M.write(gin, host, root, path, lines, data)
   end)
   check(result)
   data.entry = entry
+  if written and used then
+    texts.settle(data, used, written)
+  end
 end
 
 return M

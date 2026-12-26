@@ -1,5 +1,8 @@
 local M = {}
 
+---The long names of options, which stand for the short ones.
+local SHORT = { encoding = "enc", fileformat = "ff" }
+
 ---Split the leading `++name` / `++name=value` options from the arguments
 ---that follow them.
 ---@param argv string[]
@@ -11,13 +14,13 @@ function M.parse(argv)
   while i <= #argv do
     local name, value = argv[i]:match("^%+%+([^=]+)=(.*)$")
     if name then
-      opts[name] = value
+      opts[SHORT[name] or name] = value
     else
       name = argv[i]:match("^%+%+([^=]+)$")
       if not name then
         break
       end
-      opts[name] = true
+      opts[SHORT[name] or name] = true
     end
     i = i + 1
   end

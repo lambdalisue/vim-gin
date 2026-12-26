@@ -3,6 +3,7 @@
 
 local args = require("gin.args")
 local place = require("gin.command.path")
+local texts = require("gin.text")
 local view = require("gin.view")
 
 local M = {}
@@ -22,9 +23,30 @@ local M = {}
 ---the view nothing to act on.
 local OPTIONS = { opener = "value", monochrome = "flag", filetype = "value", worktree = "value" }
 
+---`base` and the options `names`, each taking a value.
+---@param base table<string, "flag"|"value">
+---@param names string[]
+---@return table<string, "flag"|"value">
+local function with(base, names)
+  local out = {}
+  for name, kind in pairs(base) do
+    out[name] = kind
+  end
+  for _, name in ipairs(names) do
+    out[name] = "value"
+  end
+  return out
+end
+
+-- Those of the views that show the text of files between the words of git.
+-- There ++ff has no place: only a newline ends a line of git.
+local TEXT = with(OPTIONS, { "enc", "encoding" })
+local DIFF = with(TEXT, { "processor" })
+
 -- Those of the commands that open files to edit.
-local EDIT = { opener = "value", worktree = "value" }
-local PANES = { worktree = "value" }
+local PATCH = with({}, { "worktree", "enc", "encoding", "ff", "fileformat" })
+local EDIT = with(PATCH, { "opener" })
+local CHAPERON = with({}, { "worktree", "enc", "encoding" })
 
 -- The options of git blame that take the word after them as their value.
 local VALUED = { ["-L"] = true, ["-S"] = true, ["--contents"] = true, ["--date"] = true }
@@ -60,9 +82,9 @@ end
 ---@type table<string, gin.ViewCommand>
 M.COMMANDS = {
   GinStatus = { name = "GinStatus", shortest = 7, view = "status", options = OPTIONS },
-  GinDiff = { name = "GinDiff", shortest = 4, view = "diff", options = view.OPTIONS },
-  GinLog = { name = "GinLog", shortest = 5, view = "log", options = OPTIONS },
-  GinShow = { name = "GinShow", shortest = 5, view = "show", options = OPTIONS },
+  GinDiff = { name = "GinDiff", shortest = 4, view = "diff", options = DIFF },
+  GinLog = { name = "GinLog", shortest = 5, view = "log", options = TEXT },
+  GinShow = { name = "GinShow", shortest = 5, view = "show", options = TEXT },
   GinBranch = { name = "GinBranch", shortest = 6, view = "branch", options = OPTIONS },
   GinTag = { name = "GinTag", shortest = 5, view = "tag", options = OPTIONS },
   GinStash = { name = "GinStash", shortest = 7, view = "stash", options = OPTIONS },
@@ -79,10 +101,10 @@ M.COMMANDS = {
   GinBlame = {
     name = "GinBlame",
     shortest = 5,
-    options = OPTIONS,
+    options = TEXT,
     run = function(gin, host, words, opts)
       local options, rest = args.parse(words)
-      args.validate(options, OPTIONS)
+      args.validate(options, TEXT)
       local flags, files = blame_arguments(rest)
       local root, path, rev = place.file(gin, host, files, options)
       local argv = { rev }
@@ -101,6 +123,7 @@ M.COMMANDS = {
       local number = line
       view.open(gin, host, "blame", argv, {
         cwd = root,
+        params = texts.params(host, options),
         opener = type(opener) == "string" and opener or nil,
         filetype = type(filetype) == "string" and filetype or nil,
         monochrome = options.monochrome ~= nil,
@@ -123,6 +146,7 @@ M.COMMANDS = {
       local opener = options.opener
       view.open(gin, host, rev and "file" or "edit", rev and { rev, path } or { path }, {
         cwd = root,
+        params = texts.params(host, options),
         opener = type(opener) == "string" and opener or nil,
         mods = opts.mods,
         reload = opts.bang,
@@ -132,23 +156,23 @@ M.COMMANDS = {
   GinChaperon = {
     name = "GinChaperon",
     shortest = 5,
-    options = PANES,
+    options = CHAPERON,
     run = function(gin, host, words)
       local options, rest = args.parse(words)
-      args.validate(options, PANES)
+      args.validate(options, CHAPERON)
       local root, path = place.file(gin, host, rest, options)
-      require("gin.command.chaperon").open(gin, host, root, path)
+      require("gin.command.chaperon").open(gin, host, root, path, texts.params(host, options))
     end,
   },
   GinPatch = {
     name = "GinPatch",
     shortest = 4,
-    options = PANES,
+    options = PATCH,
     run = function(gin, host, words)
       local options, rest = args.parse(words)
-      args.validate(options, PANES)
+      args.validate(options, PATCH)
       local root, path, rev = place.file(gin, host, rest, options)
-      require("gin.command.patch").open(gin, host, root, path, rev)
+      require("gin.command.patch").open(gin, host, root, path, rev, texts.params(host, options))
     end,
   },
 }

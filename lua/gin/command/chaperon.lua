@@ -1,6 +1,8 @@
 -- :GinChaperon: the three panes that resolve the conflicts of a file.
 
 local conflict = require("gin.conflict")
+local index = require("gin.index")
+local texts = require("gin.text")
 
 local M = {}
 
@@ -48,16 +50,32 @@ end
 ---@param host gin.Host
 ---@param root string
 ---@param path string
-function M.open(gin, host, root, path)
-  local found = conflict.parse(split(M.read(gin, host, root, path)))[1]
+---@param params? table<string, string> how to read the text, as gin.text tells
+function M.open(gin, host, root, path, params)
+  local content = M.read(gin, host, root, path)
+  local found = conflict.parse(split(content))[1]
   local labels = found and found.labels or { ours = "", theirs = "" }
   local view = require("gin.view")
-  local function name(view_name, argv, params)
-    return view.name(gin, host, view_name, argv, { cwd = root, params = params })
+  params = params or {}
+  if params.enc then
+    local versions = { content }
+    for stage = 1, 3 do
+      versions[#versions + 1] = index.text(gin, root, (":%d:%s"):format(stage, path))
+    end
+    params = texts.agreed(host, versions, params)
+    for _, text in ipairs(versions) do
+      texts.read_whole(host, text, params)
+    end
+  end
+  local function name(view_name, argv, optional)
+    return view.name(gin, host, view_name, argv, {
+      cwd = root,
+      params = { enc = params.enc, optional = optional },
+    })
   end
   local function side(title, stage, label)
     return {
-      path = name("file", { ":" .. stage, path }, { optional = true }),
+      path = name("file", { ":" .. stage, path }, true),
       title = title,
       about = label ~= "" and label .. "  read-only" or "read-only",
     }

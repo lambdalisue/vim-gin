@@ -10,6 +10,9 @@ of the index open to be edited there (`gin-edit.md`), and those of a commit
 open as the commit has them. `gf` opens the file of the worktree whatever the
 diff compares.
 
+`++enc={encoding}` reads the lines that are not in UTF-8, and the files opened
+from the diff that are not. `:GinLog`, `:GinShow` and `:GinBlame` take it too.
+
 Each file is a fold, left open, and `]]` and `[[` move between files.
 
 This holds however git is set to print the paths of a diff, and git's

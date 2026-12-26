@@ -148,10 +148,17 @@ return {
   {
     "completes its own ++ options",
     function()
-      h.eq(
-        { "++filetype=", "++monochrome", "++opener=", "++processor=", "++worktree=" },
-        host.list(vim.fn.getcompletion("GinBuffer ++", "cmdline"))
-      )
+      h.eq({
+        "++enc=",
+        "++encoding=",
+        "++ff=",
+        "++fileformat=",
+        "++filetype=",
+        "++monochrome",
+        "++opener=",
+        "++processor=",
+        "++worktree=",
+      }, host.list(vim.fn.getcompletion("GinBuffer ++", "cmdline")))
     end,
   },
   {

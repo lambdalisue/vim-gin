@@ -239,10 +239,17 @@ describe("gin.command.bare.complete", function()
   it("offers the ++ options of the command", function()
     assert.same({ "++wait", "++worktree=" }, complete("Gin ++"))
     assert.same({ "++wait", "++worktree=" }, complete("vertical Gin ++w"))
-    assert.same(
-      { "++filetype=", "++monochrome", "++opener=", "++processor=", "++worktree=" },
-      complete("GinBuffer ++", require("gin.command.buffer").COMMAND)
-    )
+    assert.same({
+      "++enc=",
+      "++encoding=",
+      "++ff=",
+      "++fileformat=",
+      "++filetype=",
+      "++monochrome",
+      "++opener=",
+      "++processor=",
+      "++worktree=",
+    }, complete("GinBuffer ++", require("gin.command.buffer").COMMAND))
   end)
 
   it("offers them until git's own arguments start", function()

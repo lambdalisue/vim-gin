@@ -1,6 +1,6 @@
 # :GinChaperon
 
-`:GinChaperon [++worktree={dir}] [{path}]` opens a file in conflict in three panes in a tab page
+`:GinChaperon [++option...] [{path}]` opens a file in conflict in three panes in a tab page
 of their own: what the branch being merged into has, OURS, the file itself, and
 what the commit being applied has, THEIRS. Beside the names stands what the
 markers call each side: in a rebase, OURS is what is rebased onto. `gS` on a
@@ -24,6 +24,9 @@ sides cannot be told apart, and all of them refuse to take one.
 status they were opened from. It does not mark the conflict resolved: `x` in
 the status does. It refuses when the file changed since it was read, or is in
 no conflict any more: what was resolved elsewhere is not written over.
+
+`++enc={encoding}` reads and writes the file in that encoding, as told in
+`gin-edit.md`, and `++worktree={dir}` names the worktree.
 
 A symbolic link and a binary file are refused, having no text to choose from.
 

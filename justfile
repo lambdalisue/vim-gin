@@ -38,7 +38,7 @@ test-nvim:
 
 # Run the host tests inside Vim.
 test-vim:
-    vim -Nu NONE -i NONE -n -es --cmd "set rtp^={{justfile_directory()}}" -c "luafile test/host/run.lua"
+    vim -Nu NONE -i NONE -n -es --cmd "set encoding=utf-8" --cmd "set rtp^={{justfile_directory()}}" -c "luafile test/host/run.lua"
 
 # Everything CI runs.
 ci: fmt-check lint test

@@ -92,6 +92,7 @@ Commands ~
 - `%` and quotes: arguments are split as a shell does (|gin-arguments|), and
   `|` does not end a command. Write `:execute 'Gin ++wait add .' | Gin commit`
   to put two on a line.
+- `++ff` is taken by |:GinBuffer|, |:GinEdit| and |:GinPatch| alone.
 - Flags are not checked against a list: whatever git takes is passed on.
   A file after a view command needs what git needs: `:GinLog -- %`.
 
@@ -101,8 +102,6 @@ Options that are gone ~
 	++diffjump		Use |:GinShow| or |:GinDiff|, which always lead
 	++difffold		to the files and fold them. `git log -p` is
 				read by |:GinLog|.
-	++enc ++encoding	Nothing takes its place: buffers are read as
-	++ff ++fileformat	UTF-8, and line ends are kept as they are.
 	++no-head ++no-worktree ++no-ours ++no-theirs
 				The panes always come as three.
 	++opener		Of |:GinPatch| and |:GinChaperon| alone: the
@@ -203,6 +202,21 @@ The commands that show what git prints also take
 	++monochrome		Ask git for output without colors.
 	++filetype={filetype}	Set the filetype of the buffer.
 
+Those that show the text of files (|:GinBuffer|, |:GinDiff|, |:GinLog|, |:GinShow|,
+|:GinBlame|, |:GinEdit|, |:GinPatch| and |:GinChaperon|) also take
+
+	++enc={encoding}	Read what is not in UTF-8 as {encoding}, such
+	++encoding={encoding}	as `sjis`. What is edited is written in it too;
+				|:w| refuses a character it does not have.
+				An encoding that is no superset of ASCII, such
+				as `iso-2022-jp` or `utf-16`, is not supported.
+
+|:GinBuffer|, |:GinEdit| and |:GinPatch| take
+
+	++ff={fileformat}	End lines as {fileformat} does: `unix`, `dos`
+	++fileformat={fileformat} or `mac`. Without it, line ends are found out
+				and kept.
+
 A buffer opens at once and fills when git answers. Opening one that is open
 already switches to it; with [!] it reads git again first, as |:edit| does.
 
@@ -239,13 +253,13 @@ already switches to it; with [!] it reads git again first, as |:edit| does.
 	worktree alone. With {commit}, open it as it is there, read-only.
 
 							*:GinPatch*
-:GinPatch [++worktree={dir}] [{commit}] [{path}]
+:GinPatch [++option...] [{commit}] [{path}]
 	Choose what of {path}, by default the file of the current buffer, to
 	stage, between how it is in {commit}, by default HEAD, and the file
 	itself. See |gin-panes|.
 
 							*:GinChaperon*
-:GinChaperon [++worktree={dir}] [{path}]
+:GinChaperon [++option...] [{path}]
 	Resolve the conflicts of {path}, by default the file of the current
 	buffer, between its two sides. See |gin-panes|.
 
@@ -653,7 +667,7 @@ REWRITING COMMITS					*gin-rewrite*
 fixup, squash, fixup:staged, reword, drop and split change a commit in the
 history of HEAD by a rebase of git's own. What is not committed yet stays as
 it is, staged or not; where it conflicts with the rewritten commits it is left
-in the stash, or unstaged, and vim-gin says so. Giving up a message git asks
+in the stash, and vim-gin says so. Giving up a message git asks
 for, or leaving it empty, takes everything back.
 A conflict stops the rewrite as it stops any rebase; see |gin-paused|.
 
