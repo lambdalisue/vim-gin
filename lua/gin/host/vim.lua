@@ -9,7 +9,6 @@ local M = {
   realpath = common.realpath,
   is_dir = common.is_dir,
   is_file = common.is_file,
-  open = common.open,
   buffers = common.buffers,
   buffer_name = common.buffer_name,
   confirm = common.confirm,
@@ -95,6 +94,14 @@ local function define(name, style)
   end
 end
 
+---`text` as Vim holds it: it ends a string from Lua at a NUL, and keeps one in
+---a line as a newline.
+---@param text string
+---@return string
+local function held(text)
+  return (text:gsub("%z", "\n"))
+end
+
 function M.render(bufnr, content)
   local restore = common.keep_views(bufnr, M.list, content.fresh)
   local closed = content.folds and common.closed_folds(bufnr, M.list)
@@ -102,7 +109,11 @@ function M.render(bufnr, content)
   local old = vim.fn.len(vim.fn.getbufline(bufnr, 1, "$"))
   vim.fn.setbufvar(bufnr, "&modifiable", 1)
   common.without_undo(bufnr, function()
-    vim.fn.setbufline(bufnr, 1, vim.list(lines))
+    local texts = {}
+    for i, line in ipairs(lines) do
+      texts[i] = held(line)
+    end
+    vim.fn.setbufline(bufnr, 1, vim.list(texts))
     if old > #lines then
       vim.fn.deletebufline(bufnr, #lines + 1, "$")
     end
@@ -177,7 +188,12 @@ function M.render(bufnr, content)
 end
 
 function M.run(argv, opts, on_exit)
-  local stdout, stderr = {}, {}
+  -- Through a file, as a NUL that comes to a callback is a newline there.
+  local stdout_file = vim.fn.tempname()
+  -- A system may clean the directory up under a long-running editor, and
+  -- a job with no file to write to never ends.
+  vim.fn.mkdir(vim.fn.fnamemodify(stdout_file, ":h"), "p", 448)
+  local stderr = {}
   local code, closed, stdin_file
   local feed, flush
   if opts.on_stderr then
@@ -193,7 +209,14 @@ function M.run(argv, opts, on_exit)
       if stdin_file then
         vim.fn.delete(stdin_file)
       end
-      local result = { code = code, stdout = table.concat(stdout), stderr = table.concat(stderr) }
+      local stdout = common.read_file(stdout_file)
+      if not stdout and code == 0 then
+        code = -1
+        stderr[#stderr + 1] =
+          "gin: what the program printed was lost with Vim's temporary directory\n"
+      end
+      vim.fn.delete(stdout_file)
+      local result = { code = code, stdout = stdout or "", stderr = table.concat(stderr) }
       -- Vim may tell nothing of a job started and waited for within the
       -- callback of another, and runs no timers any more as it exits.
       if vim.fn.eval("v:exiting is v:null") == 1 then
@@ -207,11 +230,9 @@ function M.run(argv, opts, on_exit)
   end
   local job_opts = {
     in_io = "null",
-    out_mode = "raw",
+    out_io = "file",
+    out_name = stdout_file,
     err_mode = "raw",
-    out_cb = function(_, msg)
-      stdout[#stdout + 1] = msg
-    end,
     err_cb = function(_, msg)
       stderr[#stderr + 1] = msg
       if feed then
@@ -244,7 +265,7 @@ function M.run(argv, opts, on_exit)
     -- From a file rather than a pipe: writing to the pipe needs the job,
     -- which cannot cross into Lua.
     stdin_file = vim.fn.tempname()
-    vim.fn.writefile(vim.fn.split(opts.stdin, "\n", 1), stdin_file, "b")
+    common.write_file(stdin_file, opts.stdin)
     job_opts.in_io = "file"
     job_opts.in_name = stdin_file
   end
@@ -267,7 +288,7 @@ end
 function M.echo(text, hl)
   vim.command("echohl " .. (hl or "None"))
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-    vim.command("echomsg " .. vim.fn.string(line))
+    vim.command("echomsg " .. vim.fn.string((line:gsub("%z", "^@"))))
   end
   vim.command("echohl None")
 end
@@ -309,6 +330,17 @@ end
 
 function M.action_names(bufnr, names)
   vim.fn.setbufvar(bufnr, "gin_actions", M.to_list(names))
+end
+
+-- The longest path the system takes. Vim reads no buffer of a longer name,
+-- without a word.
+local LONGEST = vim.fn.has("mac") == 1 and 1024 or 4096
+
+function M.open(name, opts)
+  if #name >= LONGEST then
+    error("gin: the arguments are too long for the name of a buffer in Vim", 0)
+  end
+  return common.open(name, opts)
 end
 
 function M.define_actions(bufnr, names, defaults)
@@ -363,7 +395,7 @@ function M.open_detail(bufnr, panel)
       parts[j] = chunk.text
       col = col + #chunk.text
     end
-    lines[i] = vim.dict({ text = table.concat(parts), props = vim.list(props) })
+    lines[i] = vim.dict({ text = held(table.concat(parts)), props = vim.list(props) })
   end
   local top = M.list(vim.fn.win_screenpos(panel.window))
   local place = {
@@ -462,12 +494,42 @@ local function sign_lines(bufnr, group, lnums, priority)
   for _, winid in ipairs(M.list(vim.fn.win_findbuf(bufnr))) do
     vim.fn.win_execute(winid, "setlocal signcolumn=no")
   end
-  for _, lnum in ipairs(lnums) do
-    vim.fn.sign_place(0, group, group, bufnr, vim.dict({ lnum = lnum, priority = priority or 10 }))
+  -- From the last, as Vim looks for the place of each from the first sign on.
+  for i = #lnums, 1, -1 do
+    vim.fn.sign_place(
+      0,
+      group,
+      group,
+      bufnr,
+      vim.dict({ lnum = lnums[i], priority = priority or 10 })
+    )
   end
 end
 
+-- How many lines more than a window shows are highlighted at least, as
+-- placing a sign takes long enough to feel for the lines of a large diff.
+local MARGIN = 200
+
+---Per buffer: the lines highlighted, of which text.
+---@type table<integer, string>
+local highlighted = {}
+
 function M.highlight_lines(bufnr, first, last)
+  local shown = first and M.list(vim.fn.win_findbuf(bufnr)) or {}
+  local winid = shown[1]
+  for _, other in ipairs(shown) do
+    winid = other == vim.fn.win_getid() and other or winid
+  end
+  if winid then
+    local top, bottom = vim.fn.line("w0", winid), vim.fn.line("w$", winid)
+    first = math.max(first, (math.floor(top / MARGIN) - 1) * MARGIN)
+    last = math.min(last, (math.ceil(bottom / MARGIN) + 1) * MARGIN)
+  end
+  local key = ("%s:%s:%s"):format(first, last, vim.fn.getbufvar(bufnr, "changedtick"))
+  if highlighted[bufnr] == key then
+    return
+  end
+  highlighted[bufnr] = key
   local lnums = {}
   for lnum = first or 1, last or 0 do
     lnums[#lnums + 1] = lnum

@@ -7,9 +7,20 @@ local M = {}
 
 -- What git takes for a color when it measures text, so that columns and
 -- wrapping in the format stay where they were; nothing else prints it. The ID
--- has no such form, and goes to the end, where nothing is measured after it.
+-- has no such form: it follows the start, or where something is measured goes
+-- to the end, with nothing measured after it.
 local START, START_FORMAT = "\27%[7777m", "%x1b[7777m"
-local ID, ID_FORMAT = "\30(.-)\31", "%w()%x1e%H%x1f"
+local ID_FORMAT = "%x1e%H%x1f"
+local FIRST_ID, LAST_ID = START .. "\30(%x+)\31", "\30([^\30\31]*)\31([\27%[%dm]*)$"
+
+-- What git is told to print before the lines of a diff, in place of a space,
+-- + and -, so that none of them is taken for a commit.
+local INDICATORS = { ["\1"] = " ", ["\2"] = "+", ["\3"] = "-" }
+local INDICATE = {
+  "--output-indicator-context=\1",
+  "--output-indicator-new=\2",
+  "--output-indicator-old=\3",
+}
 
 -- How each built-in format heads a commit, but for those that print
 -- `commit {id}`.
@@ -36,6 +47,19 @@ local function builtin(name)
     end
   end
   return nil
+end
+
+---The built-in format git takes the beginning `name` of one for: the shortest.
+---@param name string
+---@return string?
+local function abbreviated(name)
+  local found
+  for _, known in ipairs(BUILTIN) do
+    if known:sub(1, #name) == name and (not found or #known < #found) then
+      found = known
+    end
+  end
+  return found
 end
 
 ---The last format `argv` gives, as typed, and where.
@@ -96,28 +120,36 @@ function M.prepare(argv, config, default)
     format = config["pretty." .. format:lower()] or format
   end
   if not own(format) then
-    return argv, HEADS[format] or "commit"
+    return argv, HEADS[abbreviated(format) or format] or "commit"
   end
   local separated = format:match("^format:(.*)$")
   local body = separated or format:match("^tformat:(.*)$") or format
+  local measured = body:find("%%[<>w]") ~= nil
   local marked = ("--pretty=%s:%s%s%s"):format(
     separated and "format" or "tformat",
     START_FORMAT,
-    body,
-    ID_FORMAT
-  )
+    measured and "" or ID_FORMAT,
+    body
+  ) .. (measured and "%w()" .. ID_FORMAT or "")
   local out = at and {} or { marked }
+  local options = true
   for i, word in ipairs(argv) do
-    out[#out + 1] = i == at and marked or word
+    options = options and word ~= "--"
+    -- git prints a signature before the format, where nothing tells whose.
+    if not (options and word == "--show-signature") then
+      out[#out + 1] = i == at and marked or word
+    end
   end
   return out, "marked"
 end
 
 ---What follows the graph on a line that starts a commit; nil for another.
 ---@param line string
+---@param marks? boolean
 ---@return string?
-local function after_node(line)
-  local before, rest = line:match("^([|/\\_ ]*)[*<>o=+^-][-.| ]* (.*)$")
+local function after_node(line, marks)
+  local node = marks and "[*<>o=+^-]" or "%*"
+  local before, rest = line:match("^([|/\\_ ]*)" .. node .. "[-.| ]* (.*)$")
   -- The graph has no gap as wide as the margin of a message, which may hold
   -- a list.
   if not before or before:find("    ", 1, true) then
@@ -130,11 +162,12 @@ end
 ---@param line string without colors
 ---@param kind gin.MarkerKind
 ---@param graph boolean
+---@param marks? boolean
 ---@return string?
-local function head(line, kind, graph)
+local function head(line, kind, graph, marks)
   local rest = line
   if graph then
-    local found = after_node(line)
+    local found = after_node(line, marks)
     if not found then
       return nil
     end
@@ -142,10 +175,9 @@ local function head(line, kind, graph)
   end
   if kind == "email" then
     return rest:match("^From (%x+) Mon Sep 17 00:00:00 2001$")
-  elseif kind == "commit" then
-    return rest:match("^commit [<>^+=-]? ?(%x%x%x%x+)%f[%X]")
   end
-  return rest:match("^[<>^+=-]? ?(%x%x%x%x+)%f[%X]")
+  local mark = marks and not graph and "[<>^+=-]? ?" or ""
+  return rest:match((kind == "commit" and "^commit " or "^") .. mark .. "(%x%x%x%x+)%f[%X]")
 end
 
 ---`text` without the marks, and per line the ID of the commit it belongs to,
@@ -153,14 +185,15 @@ end
 ---@param text string
 ---@param kind gin.MarkerKind
 ---@param graph? boolean whether git drew the graph before each line
+---@param marks? boolean whether git may tell the side of a commit by a mark
 ---@return string
 ---@return (string|false)[]
 ---@return table<integer, true> starts the first line of each commit, as the reflog may name one twice in a row
-function M.take(text, kind, graph)
+function M.take(text, kind, graph, marks)
   local lines, ids, starts = {}, {}, {}
   ---@type string|false
   local id = false
-  local first = 1
+  local first, open = 1, false
   for raw, stop in text:gmatch("([^\n]*)(\n?)") do
     if raw == "" and stop == "" then
       break
@@ -169,21 +202,29 @@ function M.take(text, kind, graph)
     local lnum = #ids + 1
     if kind == "marked" then
       if line:find(START) then
-        id, first = false, lnum
         starts[lnum] = true
-        line = line:gsub(START, "")
+        id = line:match(FIRST_ID) or false
+        first, open = lnum, not id
+        line = line:gsub(id and FIRST_ID or START, "", 1)
       end
-      local marked = line:match(ID)
-      if marked then
-        id = marked:gsub("\27%[[%d;]*m", "")
+      local marked, colors = line:match(LAST_ID)
+      marked = marked and marked:gsub("\27%[[%d;]*m", "")
+      if open and marked and marked:find("^%x+$") then
+        id, open = marked, false
         for l = first, lnum do
           ids[l] = id
         end
-        line = line:gsub(ID, "")
+        line = line:gsub(LAST_ID, function()
+          return colors
+        end)
       end
     else
       local plain = line:gsub("\27%[[%d;]*[mK]", "")
-      local found = head(plain, kind, graph or false)
+      local indicated = plain:find("^[|/\\_ ]*[\1\2\3]") ~= nil
+      if indicated then
+        line = line:gsub("[\1\2\3]", INDICATORS, 1)
+      end
+      local found = not indicated and head(plain, kind, graph or false, marks) or nil
       id, starts[lnum] = found or id, found and true
     end
     ids[lnum] = id
@@ -195,6 +236,19 @@ end
 -- What tells git that people will read what it prints, though through no
 -- terminal: it names the branches and tags of commits only for them.
 local FOR_PEOPLE = { GIT_PAGER_IN_USE = "1" }
+
+---@param argv string[]
+---@return boolean
+local function marks_sides(argv)
+  for _, word in ipairs(argv) do
+    if word == "--" then
+      break
+    elseif word == "--left-right" or word == "--boundary" or word:find("^%-%-cherry") then
+      return true
+    end
+  end
+  return false
+end
 
 ---@param argv string[]
 ---@return boolean
@@ -269,7 +323,8 @@ function M.reader(command, default)
     local function read(config)
       local marked, kind = M.prepare(parsed.argv, config, default)
       local argv = {}
-      for _, list in ipairs({ command, marked }) do
+      local flags = kind == "marked" and { "-c", "log.showSignature=false" } or {}
+      for _, list in ipairs({ flags, command, kind == "marked" and {} or INDICATE, marked }) do
         for _, word in ipairs(list) do
           argv[#argv + 1] = word
         end
@@ -279,7 +334,8 @@ function M.reader(command, default)
           on_exit(result)
           return
         end
-        local text, ids, starts = M.take(result.stdout, kind, draws_graph(parsed.argv))
+        local text, ids, starts =
+          M.take(result.stdout, kind, draws_graph(parsed.argv), marks_sides(parsed.argv))
         resolve(gin, parsed.root, ids, function(full)
           ---@type (string[]|false)[]
           local entries = {}

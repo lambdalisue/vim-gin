@@ -82,8 +82,8 @@ local function compute(gin, host, root, done)
   local function line_of(result)
     return result.code == 0 and result.stdout:match("^[^\n]*") or ""
   end
-  gin.git({ "symbolic-ref", "--quiet", "--short", "HEAD" }, { cwd = root }, function(symbolic)
-    local branch = line_of(symbolic)
+  gin.git({ "symbolic-ref", "--quiet", "HEAD" }, { cwd = root }, function(symbolic)
+    local branch = line_of(symbolic):gsub("^refs/heads/", "")
     if branch == "" then
       gin.git({ "rev-parse", "--short", "HEAD" }, { cwd = root }, function(result)
         local id = line_of(result)
@@ -95,7 +95,7 @@ local function compute(gin, host, root, done)
     values.branch = branch
     gin.git({
       "for-each-ref",
-      "--format=%(upstream:short)%1f%(upstream:track,nobracket)",
+      "--format=%(upstream:lstrip=2)%1f%(upstream:track,nobracket)",
       "refs/heads/" .. branch,
     }, { cwd = root }, function(result)
       local upstream, track = line_of(result):match("^(.-)\031(.*)$")

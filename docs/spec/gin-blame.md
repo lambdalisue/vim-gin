@@ -17,7 +17,7 @@ stands for no commit.
 | Key | Action |
 | --- | --- |
 | `<CR>` | show the commit that wrote the line |
-| `<S-CR>`, `gp` | blame the file as it was before that commit, at the line the line came from |
+| `<S-CR>`, `gp` | blame the whole file as it was before that commit, at the line the line came from |
 | `gf` | open the file of the worktree |
 
 The other keys are those of `:GinLog` (`gin-log.md`). `log:file`, chosen by name

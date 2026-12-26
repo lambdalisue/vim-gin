@@ -24,6 +24,7 @@ describe("gin.blame", function()
     assert.same({
       id = A,
       original = 1,
+      number = 1,
       path = "a.txt",
       previous = B,
       previous_path = "日.txt",
@@ -52,14 +53,50 @@ describe("gin.blame", function()
   it("keeps the colors git gives", function()
     local _, told = blame.split({ "aaaaaaaa 1) one" }, {
       { line = 1, col = 1, end_col = 9, style = { fg = 6 } },
-    }, { { content = "one", original = 1, path = "a" } })
+    }, { { content = "one", original = 1, number = 1, path = "a" } })
     assert.same({ { text = "aaaaaaaa", style = { fg = 6 } }, { text = " 1)" } }, assert(told)[1])
+  end)
+
+  it("tells what stands before a line though it starts with no ID", function()
+    local _, told = blame.split(
+      { "         (Me 1) one" },
+      {},
+      { { content = "one", original = 1, number = 1, path = "a" } }
+    )
+    assert.same(
+      { { text = "", style = { fg = 3 } }, { text = "         (Me 1)", style = { fg = 8 } } },
+      assert(told)[1]
+    )
+  end)
+
+  it("splits a file that has colors of its own", function()
+    local texts = blame.split(
+      { "aaaaaaaa 1) red" },
+      {},
+      { { content = "\27[31mred\27[m", original = 1, number = 1, path = "a" } }
+    )
+    assert.same({ "\27[31mred\27[m" }, texts)
+  end)
+
+  it("finds the row of a line of the file where a part of it is shown", function()
+    local part = { { number = 13 }, { number = 14 }, { number = 20 } }
+    assert.same({ 1, 2, 3, 3 }, {
+      blame.row(part, 2),
+      blame.row(part, 14),
+      blame.row(part, 15),
+      blame.row(part, 30),
+    })
+    assert.same({ "-w", "-s" }, blame.whole({ "-L", "1,2", "-w", "-L3,4", "-s" }))
   end)
 
   it("splits nothing when the two do not tell of the same lines", function()
     assert.is_nil(blame.split({ "x" }, {}, {}))
     assert.is_nil(
-      blame.split({ "aaaa 1) two" }, {}, { { content = "one", original = 1, path = "a" } })
+      blame.split(
+        { "aaaa 1) two" },
+        {},
+        { { content = "one", original = 1, number = 1, path = "a" } }
+      )
     )
   end)
 

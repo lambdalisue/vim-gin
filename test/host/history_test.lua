@@ -304,4 +304,137 @@ return {
       end, drawn)
     end,
   },
+  {
+    "every line of a log with diffs leads to its own commit",
+    function()
+      local dir = repository()
+      local other = rev(dir, "HEAD~")
+      h.write(dir .. "/a.lua", { other, "- " .. other:sub(1, 7) .. " fix", "one" })
+      h.commit(dir, "listing")
+      local id = rev(dir, "HEAD")
+      for _, args in ipairs({
+        "--oneline -p",
+        "--graph --oneline -p",
+        "--pretty=oneline -p",
+        "--graph -p",
+        "-p",
+        "--format=%h -p",
+      }) do
+        open("GinLog -1 " .. args, "log")
+        h.truthy(vim.fn.search("^[| ]*+" .. other, "cnw") > 0, args)
+        local meta = assert(require("gin.view").meta(require("gin.host"), vim.fn.bufnr()))
+        for lnum, entry in ipairs(meta.entries) do
+          h.eq(id, entry and entry[1] or args .. " " .. lnum)
+        end
+      end
+    end,
+  },
+  {
+    "the graph of a format that ends with a body is the one git draws",
+    function()
+      local dir = repository()
+      h.git(dir, "commit", "--quiet", "--amend", "-m", "three", "-m", "body")
+      open("GinLog --graph --format='format:%s%n%b' --stat", "log")
+      local drawn = h.git(dir, "log", "--graph", "--format=format:%s%n%b", "--stat")
+      h.eq((drawn:gsub("\n$", "")), table.concat(h.lines(), "\n"))
+    end,
+  },
+  {
+    "blame of some lines counts them as the file does",
+    function()
+      local dir = h.repository()
+      local lines = {}
+      for i = 1, 30 do
+        lines[i] = "line " .. i
+      end
+      h.write(dir .. "/a", lines)
+      h.commit(dir, "first")
+      lines[21] = "changed"
+      table.insert(lines, 1, "zero")
+      h.write(dir .. "/a", lines)
+      h.commit(dir, "second")
+      h.ex("silent! only")
+      h.ex("edit a")
+      vim.fn.cursor(23, 1)
+      open("GinBlame -L 21,25", "blame")
+      h.eq(5, #h.lines())
+      h.eq("line 22", vim.fn.getline("."))
+      h.press("line 22", "gf")
+      h.eq(23, vim.fn.line("."))
+      open("GinBlame HEAD -L 21,25 a", "blame")
+      h.press("^changed", "gp")
+      h.eventually(function()
+        return vim.fn.getline(".") == "line 21"
+      end, h.messages)
+    end,
+  },
+  {
+    "a branch named like a tag is still known by its name",
+    function()
+      local dir = repository()
+      h.git(dir, "branch", "-M", "main")
+      h.git(dir, "branch", "topic", "HEAD~")
+      h.git(dir, "tag", "main")
+      h.git(dir, "tag", "topic", "HEAD~")
+      h.ex("enew")
+      h.eventually(function()
+        return vim.fn.eval("gin#component#get('branch')") == "main"
+      end)
+      open("GinLog --oneline", "log")
+      h.press("two$", "i")
+      h.eventually(function()
+        return h.git(dir, "branch", "--show-current") == "topic\n"
+      end, h.messages)
+    end,
+  },
+  {
+    "the panel tells a signed commit apart from its signature",
+    function()
+      local dir = repository()
+      h.git(dir, "config", "log.showSignature", "true")
+      local program = dir .. "/.git/gpg"
+      h.write(program, {
+        "#!/bin/sh",
+        "case \"$*\" in *--verify*) echo 'gpg: good' >&2; echo '[GNUPG:] GOODSIG x me'; exit;; esac",
+        "echo '[GNUPG:] SIG_CREATED ' >&2",
+        "echo '-----BEGIN PGP SIGNATURE-----'",
+        "echo '-----END PGP SIGNATURE-----'",
+      })
+      vim.fn.setfperm(program, "rwxr-xr-x")
+      h.git(dir, "config", "gpg.program", program)
+      h.git(dir, "commit", "--quiet", "--allow-empty", "--gpg-sign", "-m", "signed")
+      open("GinLog --graph --format=%s", "log")
+      h.eq("* signed", h.lines()[1])
+      local details
+      require("gin.view.commit_detail").fetch(require("gin"), dir, rev(dir, "HEAD"), function(told)
+        details = told
+      end)
+      h.eventually(function()
+        return details ~= nil
+      end)
+      h.eq(rev(dir, "HEAD"):sub(1, 7), details.short)
+    end,
+  },
+  {
+    "a name with a line break is told of in the panel",
+    function()
+      local dir = repository()
+      h.write(dir .. "/x\ny", { "x" })
+      h.commit(dir, "odd")
+      h.write(dir .. "/x\ny", { "z" })
+      open("GinStatus", "status")
+      h.eventually(function()
+        return h.lines()[2] == ' M "x\\ny"'
+      end, function()
+        return table.concat(h.lines(), "|")
+      end)
+      h.ex("let v:errmsg = ''")
+      h.press('"x', "0")
+      require("gin.view.detail").reread(require("gin"), require("gin.host"), vim.fn.bufnr())
+      require("gin.host").wait(300, function()
+        return false
+      end)
+      h.eq("", tostring(vim.fn.eval("v:errmsg")))
+    end,
+  },
 }

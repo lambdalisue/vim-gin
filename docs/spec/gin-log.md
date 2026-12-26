@@ -12,7 +12,9 @@ name, with the colors git gives it, and with the graph when `--graph` is among
 the arguments. A format of the user's own leads to its commits as well as one
 git has built in.
 
-One thing differs: with `--graph`, a format of the user's own that ends with a
+Two things differ with a format of the user's own. It shows no signature but by
+`%G?` and its kin, as git prints one where nothing tells whose it is. And with
+`--graph`, one that measures columns or wraps (`%<`, `%>`, `%w`) and ends with a
 body prints no empty line for a commit without one.
 
 ## What a line stands for

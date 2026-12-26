@@ -23,6 +23,8 @@ describe("gin.git.run", function()
       "--no-optional-locks",
       "-c",
       "core.quotePath=false",
+      "-c",
+      "log.showSignature=false",
       "log",
       "-n",
       "5",

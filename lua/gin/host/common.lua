@@ -1004,7 +1004,7 @@ function M.detail_keep(winid, room, list)
 end
 
 function M.width(text)
-  return vim.fn.strdisplaywidth(text)
+  return vim.fn.strdisplaywidth((text:gsub("%z", "\n")))
 end
 
 ---@param name string

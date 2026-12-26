@@ -126,6 +126,10 @@ function M.run(host, argv, opts, on_exit)
   -- Paths outside ASCII are printed as they are, to be read by people and
   -- handed back to git alike.
   local flags = { "--no-optional-locks", "-c", "core.quotePath=false" }
+  -- Printed before what a format asks for, a signature would be read as it.
+  if not opts.color and not (opts.env and opts.env.GIT_PAGER_IN_USE) then
+    flags[#flags + 1], flags[#flags + 2] = "-c", "log.showSignature=false"
+  end
   M.start(host, flags, argv, opts, function(r)
     result = r
     if on_exit then

@@ -335,4 +335,81 @@ return {
       h.eq({ "a", "b" }, host.list(host.to_list({ "a", "b" })))
     end,
   },
+  {
+    "run hands over every byte of what a program prints and reads",
+    function()
+      local result
+      host.run({ "cat" }, { stdin = "a\0b\n\0" }, function(r)
+        result = r
+      end)
+      h.eventually(function()
+        return result ~= nil
+      end)
+      h.eq("a\0b\n\0", result.stdout)
+    end,
+  },
+  {
+    "the entry under the cursor is highlighted in whichever window the cursor is",
+    function()
+      if vim.api then
+        return
+      end
+      h.ex("silent! only")
+      h.ex("enew!")
+      vim.fn.setline(1, vim.fn.range(1, 3000))
+      h.ex("split")
+      h.ex("wincmd j")
+      h.ex("normal! 2500G")
+      for _, window in ipairs({ "j", "k" }) do
+        h.ex("wincmd " .. window)
+        h.ex("normal! 2500G")
+        h.ex("wincmd " .. (window == "j" and "k" or "j"))
+        h.ex("normal! 1G")
+        h.ex("wincmd " .. window)
+        host.highlight_lines(vim.fn.bufnr(), 2500, 2500)
+        h.eq(
+          1,
+          vim.fn.eval(
+            "len(sign_getplaced(bufnr(), #{group: 'GinCursorEntry', lnum: 2500})[0].signs)"
+          )
+        )
+        host.highlight_lines(vim.fn.bufnr(), 1, 1)
+      end
+      h.ex("silent! only")
+      h.ex("enew!")
+    end,
+  },
+  {
+    "run still answers once the system cleaned the temporary files up",
+    function()
+      if vim.api then
+        return
+      end
+      local dir = h.repository()
+      h.editor("let g:dir = fnamemodify(tempname(), ':h')", {
+        "call delete(g:dir, 'rf')",
+        "lua require('gin.host').run({ 'echo', 'a' }, {}, function(r) printed = r.stdout end)",
+        "lua require('gin.host').wait(3000, function() return printed ~= nil end)",
+        "call writefile([trim(luaeval('tostring(printed)')), getfperm(fnamemodify(tempname(), ':h'))], 'told')",
+        "qall!",
+      })
+      h.eq("a\nrwx------\n", require("gin.host").read_file(dir .. "/told"))
+    end,
+  },
+  {
+    "run tells of a failure when what the program printed is lost",
+    function()
+      if vim.api then
+        return
+      end
+      local dir = h.repository()
+      h.editor("let g:dir = fnamemodify(tempname(), ':h')", {
+        "lua require('gin.host').run({ 'rm', '-rf', vim.eval('g:dir') }, {}, function(r) code = r.code end)",
+        "lua require('gin.host').wait(3000, function() return code ~= nil end)",
+        "call writefile([luaeval('tostring(code ~= 0 and code ~= nil)')], 'told')",
+        "qall!",
+      })
+      h.eq("true\n", require("gin.host").read_file(dir .. "/told"))
+    end,
+  },
 }

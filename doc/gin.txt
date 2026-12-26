@@ -105,6 +105,8 @@ Options that are gone ~
 	++ff ++fileformat	UTF-8, and line ends are kept as they are.
 	++no-head ++no-worktree ++no-ours ++no-theirs
 				The panes always come as three.
+	++opener		Of |:GinPatch| and |:GinChaperon| alone: the
+				panes always open in a tab page.
 
 Variables that are gone ~
 
@@ -130,9 +132,22 @@ now. A session that holds the old names cannot restore them.
 
 Action names ~
 
-`<Plug>(gin-action-{name})`, |<Plug>(gin-action-choice)| and the rest work as
-before, but many names changed: `?` in a view lists those there are. Some
-used often:
+`<Plug>(gin-action-{name})` and |<Plug>(gin-action-choice)| work as before, but
+many names changed: `?` in a view lists those there are. `<Plug>(gin-diffput)`
+is there in the side panes. These are actions now:
+
+	was					is
+	<Plug>(gin-diffget)			diffget
+	<Plug>(gin-diffget-l)			diffget-l
+	<Plug>(gin-diffget-r)			diffget-r
+	<Plug>(gin-diffjump-smart)		jump
+	<Plug>(gin-diffjump-old)		jump:old
+	<Plug>(gin-diffjump-new)		jump:new
+	<Plug>(gin-blame-switch-commit)		show
+	<Plug>(gin-blame-navigate-older)	parent
+	<Plug>(gin-blame-navigate-newer)	(none: |CTRL-O| goes back)
+
+Some of the names used often:
 
 	was			is
 	add			stage
@@ -765,13 +780,13 @@ GinCursorCommit		|hl-CursorLine|	in |:GinBlame|, every line the commit
 							*hl-GinSelected*
 GinSelected		|hl-Visual|	the lines of a selected commit
 							*hl-GinSelectedSign*
-GinSelectedSign		|hl-Special|	the glyph before them
+GinSelectedSign		`Special`		the glyph before them
 
 							*hl-GinDetail*
 GinDetailBody		|hl-Normal|	the detail panel, and in it:
 GinDetailTitle		|hl-Title|	what it tells of
 GinDetailCommit		`Function`		a commit ID
-GinDetailRef		|hl-Special|	branches, tags and remotes
+GinDetailRef		`Special`		branches, tags and remotes
 GinDetailAlert		|hl-WarningMsg|	a conflict
 GinDetailAdded		`Added`		lines added
 GinDetailRemoved	`Removed`	lines removed
@@ -785,7 +800,7 @@ GinStatuslineView	|hl-PmenuSel|	the view
 GinStatuslineEdit	|hl-Search|	the view, of a buffer to edit
 GinStatuslineCommit	`Function`		the commit under the cursor
 GinStatuslineHere	|hl-Directory|	the worktree
-GinStatuslineSelected	|hl-Special|	how many commits are selected
+GinStatuslineSelected	`Special`		how many commits are selected
 GinStatuslineAlert	|hl-WarningMsg|	what git is stopped in
 GinStatuslineDim	`Comment`		the rest
 

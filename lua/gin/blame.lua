@@ -1,5 +1,6 @@
 -- Reads what git blame prints, for people and for programs.
 
+local ansi = require("gin.ansi")
 local quoted = require("gin.quoted")
 
 local M = {}
@@ -7,6 +8,7 @@ local M = {}
 ---@class gin.BlameLine
 ---@field id? string the commit that wrote the line; nil while it is not committed
 ---@field original integer the number of the line in that commit
+---@field number integer the number of the line in the file, of which a part may be shown
 ---@field path string the path of the file in that commit
 ---@field previous? string the commit before it, where the file was there already
 ---@field previous_path? string
@@ -20,23 +22,24 @@ function M.parse(stdout)
   ---@type table<string, { path?: string, previous?: string, previous_path?: string }>
   local commits = {}
   local lines = {}
-  local id, original
+  local id, original, number
   for line in stdout:gmatch("([^\n]*)\n") do
     if line:sub(1, 1) == "\t" then
       local commit = commits[id]
       lines[#lines + 1] = {
         id = id:find("[^0]") and id or nil,
         original = original,
+        number = number,
         path = commit.path,
         previous = commit.previous,
         previous_path = commit.previous_path,
         content = line:sub(2),
       }
     else
-      local head, number = line:match("^(%x+) (%d+) %d+")
+      local head, there, here = line:match("^(%x+) (%d+) (%d+)")
       local previous, previous_path = line:match("^previous (%x+) (.+)$")
       if head and #head >= 40 then
-        id, original = head, tonumber(number)
+        id, original, number = head, tonumber(there), tonumber(here)
         commits[id] = commits[id] or {}
       elseif previous then
         commits[id].previous, commits[id].previous_path = previous, (quoted.take(previous_path))
@@ -60,8 +63,10 @@ local ID_STYLE, REST_STYLE = { fg = 3 }, { fg = 8 }
 ---@return { text: string, style?: gin.AnsiStyle }[]
 local function chunks(line, width, spans)
   if not spans[1] then
-    local id, rest = line:sub(1, width):match("^(%^?%x+)(.*)$")
-    return { { text = id or "", style = ID_STYLE }, { text = rest or "", style = REST_STYLE } }
+    local told = line:sub(1, width)
+    -- Blank for a commit at the boundary, where git is told to.
+    local id = told:match("^[%^?*]*%x+") or ""
+    return { { text = id, style = ID_STYLE }, { text = told:sub(#id + 1), style = REST_STYLE } }
   end
   local out, col = {}, 1
   for _, span in ipairs(spans) do
@@ -99,16 +104,47 @@ function M.split(shown, spans, parsed)
   end
   local texts, annotations = {}, {}
   for lnum, line in ipairs(shown) do
-    local content = parsed[lnum].content
+    -- Taken off `line` with the colors of git.
+    local content = ansi.parse({ parsed[lnum].content })[1]
     local cut = #line - #content
     if cut < 0 or line:sub(cut + 1) ~= content then
       return nil
     end
-    texts[lnum] = (content:gsub("\r$", ""))
+    texts[lnum] = (parsed[lnum].content:gsub("\r$", ""))
     local width = #(line:sub(1, cut):gsub("%s+$", ""))
     annotations[lnum] = chunks(line, width, by_line[lnum] or {})
   end
   return texts, annotations
+end
+
+---The row of `parsed` showing the line `number` of the file, or the nearest.
+---@param parsed { number: integer }[]
+---@param number integer
+---@return integer
+function M.row(parsed, number)
+  for row, line in ipairs(parsed) do
+    if line.number >= number then
+      return row
+    end
+  end
+  return math.max(#parsed, 1)
+end
+
+---`options` of git blame without those choosing a part of the file.
+---@param options string[]
+---@return string[]
+function M.whole(options)
+  local kept, skipping = {}, false
+  for _, word in ipairs(options) do
+    if skipping then
+      skipping = false
+    elseif word == "-L" then
+      skipping = true
+    elseif not word:find("^%-L") then
+      kept[#kept + 1] = word
+    end
+  end
+  return kept
 end
 
 ---The line of the old side that became line `number` of the new side of

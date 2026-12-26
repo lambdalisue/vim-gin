@@ -53,6 +53,29 @@ describe("the statusline of a view", function()
     assert.is_nil(assert(statusline.parts(host, bufnr, gin, 4)).commit)
   end)
 
+  it("asks no more about a commit git does not tell of", function()
+    local host, gin = setup()
+    local bufnr = host.load(NAME)
+    view.read(gin, host, bufnr, NAME)
+    host.finish({ code = 0, stdout = "qqq\tx\n", stderr = "" })
+    for _ = 1, 3 do
+      statusline.parts(host, bufnr, gin, 1)
+      host.fire_timers()
+      for _, run in ipairs(host.runs) do
+        if run.stdin and not run.told then
+          run.told = true
+          run.on_exit({ code = 128, stdout = "", stderr = "fatal: bad object\n" })
+        end
+      end
+    end
+    local asked = 0
+    for _, run in ipairs(host.runs) do
+      asked = asked + (run.stdin and 1 or 0)
+    end
+    assert.equal(1, asked)
+    assert.equal(0, host.redraws)
+  end)
+
   it("tells how many commits are selected, and the worktree when asked", function()
     local host, gin = setup()
     local bufnr = host.load(NAME)

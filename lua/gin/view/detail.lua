@@ -370,6 +370,12 @@ function update(gin, host, bufnr, moved)
       { text = hint_row, group = "GinDetailDim" },
     }
   end
+  for _, line in ipairs(lines) do
+    for _, chunk in ipairs(line) do
+      -- A line of the panel cannot hold a line break, which a name may.
+      chunk.text = chunk.text:gsub("\n", "^J")
+    end
+  end
   local panel = {
     window = win.id,
     row = frame.row,

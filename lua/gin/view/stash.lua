@@ -133,6 +133,7 @@ actions["yank:commit"] = {
 return {
   title = { "stash", "list" },
   filetype = "gin-stash",
+  live = true,
   fetch = marker.reader({ "stash", "list" }, "%gd: %gs"),
   decorate = function(meta)
     meta.entries = meta.data.entries or {}

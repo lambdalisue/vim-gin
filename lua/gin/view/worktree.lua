@@ -183,6 +183,7 @@ actions["yank:path"] = {
 return {
   title = { "worktree", "list" },
   filetype = "gin-worktree",
+  live = true,
   fetch = function(gin, parsed, opts, on_exit)
     local command = { "worktree", "list" }
     gin.git(

@@ -409,4 +409,49 @@ return {
       h.eq(1, vim.fn.isdirectory(dir .. "/.worktrees/x"))
     end,
   },
+  {
+    "stashes and worktrees made elsewhere show once the view is come back to",
+    function()
+      local dir = repository()
+      h.git(dir, "worktree", "add", "--quiet", "--detach", dir .. "/.worktrees/x")
+      open("GinWorktree", "worktree")
+      h.eq(2, #h.lines())
+      h.git(dir, "worktree", "remove", dir .. "/.worktrees/x")
+      h.ex("doautocmd <nomodeline> FocusGained")
+      h.eventually(function()
+        return #h.lines() == 1
+      end)
+    end,
+  },
+  {
+    "a push to the default remote goes where its push refspec says",
+    function()
+      local dir = repository()
+      local remote = publish(dir)
+      h.git(dir, "config", "--add", "remote.origin.push", "refs/heads/*:refs/heads/for/*")
+      h.git(dir, "branch", "--quiet", "--no-track", "mine", "main")
+      open("GinBranch", "branch")
+      h.press("mine", "0")
+      act("push")
+      eventually_refs(remote, { "heads/for/mine", "heads/main", "heads/topic" })
+      local other = h.tempdir()
+      h.git(other, "init", "--quiet", "--bare")
+      h.git(dir, "remote", "add", "two", other)
+      h.git(dir, "branch", "--quiet", "--no-track", "a=b", "main")
+      open("GinBranch!", "branch")
+      h.eventually(function()
+        return vim.fn.search("a=b", "n") > 0
+      end)
+      h.press("a=b", "0")
+      local host = require("gin.host")
+      local input = host.input
+      ---@diagnostic disable-next-line: duplicate-set-field
+      host.input = function()
+        return "two"
+      end
+      act("push")
+      host.input = input
+      eventually_refs(other, { "heads/a=b" })
+    end,
+  },
 }

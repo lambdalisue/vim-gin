@@ -437,4 +437,37 @@ return {
       h.ex("doautocmd ColorScheme")
     end,
   },
+  {
+    "the panel shows a diff with a NUL in it",
+    function()
+      local dir = h.repository()
+      host.write_file(dir .. "/f", "one\n")
+      h.write(dir .. "/.gitattributes", { "f diff" })
+      h.commit(dir, "f")
+      host.write_file(dir .. "/f", "a\0bcd\n")
+      h.ex("let g:gin_detail_height = 14")
+      h.ex("silent! only | resize")
+      h.ex("enew!")
+      h.ex("GinStatus")
+      h.view("status")
+      h.press("f$", "0")
+      if not panel() then
+        require("gin.view.detail").toggle(require("gin"), host, vim.fn.bufnr())
+      end
+      h.ex("doautocmd <nomodeline> CursorMoved")
+      h.eventually(function()
+        for _, line in ipairs((panel() or { lines = {} }).lines) do
+          if line:find("bcd", 1, true) then
+            return true
+          end
+        end
+        return false
+      end, function()
+        return table.concat((panel() or { lines = { "no panel" } }).lines, "|")
+          .. table.concat(h.lines(), "|")
+          .. h.messages()
+      end)
+      h.ex("unlet g:gin_detail_height")
+    end,
+  },
 }

@@ -18,9 +18,21 @@ describe("marker.prepare", function()
       ["--format=tformat:%h %s"] = "--pretty=tformat:",
     }) do
       local argv, kind = prepared({ "-n1", given, "main", "--", "a" })
-      assert.same({ "-n1", expected .. "%x1b[7777m%h %s%w()%x1e%H%x1f", "main", "--", "a" }, argv)
+      assert.same({ "-n1", expected .. "%x1b[7777m%x1e%H%x1f%h %s", "main", "--", "a" }, argv)
       assert.equal("marked", kind)
     end
+  end)
+
+  it("puts the ID last where the format measures columns or wraps", function()
+    local argv = prepared({ "--format=%<(8)%h" })
+    assert.same({ "--pretty=tformat:%x1b[7777m%<(8)%h%w()%x1e%H%x1f" }, argv)
+  end)
+
+  it("leaves out a signature, which git prints outside the marks", function()
+    local argv = prepared({ "--show-signature", "--format=%h", "--", "--show-signature" })
+    assert.same({ "--pretty=tformat:%x1b[7777m%x1e%H%x1f%h", "--", "--show-signature" }, argv)
+    argv = prepared({ "--show-signature", "--oneline" })
+    assert.same({ "--show-signature", "--oneline" }, argv)
   end)
 
   it("takes the last format given", function()
@@ -28,7 +40,7 @@ describe("marker.prepare", function()
     assert.same({ "--format=%h", "--oneline" }, argv)
     assert.equal("oneline", kind)
     argv, kind = prepared({ "--oneline", "--format=%h" })
-    assert.same({ "--oneline", "--pretty=tformat:%x1b[7777m%h%w()%x1e%H%x1f" }, argv)
+    assert.same({ "--oneline", "--pretty=tformat:%x1b[7777m%x1e%H%x1f%h" }, argv)
     assert.equal("marked", kind)
   end)
 
@@ -39,7 +51,7 @@ describe("marker.prepare", function()
 
   it("takes the format the user configured when none is given", function()
     local argv, kind = prepared({ "main" }, { ["format.pretty"] = "%h" })
-    assert.same({ "--pretty=tformat:%x1b[7777m%h%w()%x1e%H%x1f", "main" }, argv)
+    assert.same({ "--pretty=tformat:%x1b[7777m%x1e%H%x1f%h", "main" }, argv)
     assert.equal("marked", kind)
   end)
 
@@ -47,9 +59,9 @@ describe("marker.prepare", function()
     local config =
       { ["format.pretty"] = "mine", ["pretty.mine"] = "yours", ["pretty.yours"] = "format:%h" }
     local argv = prepared({}, config)
-    assert.same({ "--pretty=format:%x1b[7777m%h%w()%x1e%H%x1f" }, argv)
+    assert.same({ "--pretty=format:%x1b[7777m%x1e%H%x1f%h" }, argv)
     argv = prepared({ "--pretty=yours", "main" }, config)
-    assert.same({ "--pretty=format:%x1b[7777m%h%w()%x1e%H%x1f", "main" }, argv)
+    assert.same({ "--pretty=format:%x1b[7777m%x1e%H%x1f%h", "main" }, argv)
     -- A name that leads to itself is git's to complain of.
     local _, kind = prepared({ "--pretty=a" }, { ["pretty.a"] = "a" })
     assert.equal("commit", kind)
@@ -65,6 +77,8 @@ describe("marker.prepare", function()
       ["--pretty=reference"] = "oneline",
       ["--oneline"] = "oneline",
       ["--pretty=email"] = "email",
+      ["--pretty=ref"] = "oneline",
+      ["--pretty=on"] = "oneline",
     }) do
       local argv, kind = prepared({ given })
       assert.same({ given }, argv)
@@ -86,6 +100,37 @@ describe("marker.take", function()
     assert.same({ A, A, A, A, B }, ids)
   end)
 
+  it("reads the ID after the start as well as the one at the end", function()
+    local text, ids = marker.take(
+      ("\27[7777m\030%s\031one\nbody\n+x\n\27[7777m\030%s\031two\n"):format(A, B),
+      "marked"
+    )
+    assert.equal("one\nbody\n+x\ntwo\n", text)
+    assert.same({ A, A, A, B }, ids)
+  end)
+
+  it("leaves control characters of a message and of a diff alone", function()
+    local text = ("\27[7777m\030%s\031a\030b\n+\030%s\031\n"):format(A, B)
+    local shown, ids = marker.take(text, "marked")
+    assert.equal(("a\030b\n+\030%s\031\n"):format(B), shown)
+    assert.same({ A, A }, ids)
+    shown, ids = marker.take(("\27[7777ma\030b\030%s\031\n"):format(A), "marked")
+    assert.equal("a\030b\n", shown)
+    assert.same({ A }, ids)
+  end)
+
+  it("takes no line of a diff for a commit, giving git's own signs back", function()
+    local shown, ids = marker.take(
+      ("aaaaaaa one\n\27[32m\2\27[m%s x\n\1ccccccc y\n\3- ccccccc\n"):format(B),
+      "oneline"
+    )
+    assert.equal(("aaaaaaa one\n\27[32m+\27[m%s x\n ccccccc y\n-- ccccccc\n"):format(B), shown)
+    assert.same({ "aaaaaaa", "aaaaaaa", "aaaaaaa", "aaaaaaa" }, ids)
+    shown, ids = marker.take("* aaaaaaa one\n| \1* ccccccc y\n| \3 ccccccc\n", "oneline", true)
+    assert.equal("* aaaaaaa one\n|  * ccccccc y\n| - ccccccc\n", shown)
+    assert.same({ "aaaaaaa", "aaaaaaa", "aaaaaaa" }, ids)
+  end)
+
   it("tells of no line before the first commit", function()
     local _, ids = marker.take(("warning\n\27[7777mtwo\30%s\31\n"):format(B), "marked")
     assert.same({ false, B }, ids)
@@ -97,7 +142,7 @@ describe("marker.take", function()
       B,
       B
     )
-    local shown, ids = marker.take(text, "commit")
+    local shown, ids = marker.take(text, "commit", false, true)
     assert.equal(text, shown)
     assert.same({ A, A, A, A, A, B }, ids)
   end)
@@ -113,7 +158,8 @@ describe("marker.take", function()
   end)
 
   it("finds abbreviated IDs, which it leaves as they are", function()
-    local _, ids = marker.take("aaaaaaa (main) one\n> bbbbbbb two\n * a.txt\n", "oneline")
+    local _, ids =
+      marker.take("aaaaaaa (main) one\n> bbbbbbb two\n * a.txt\n", "oneline", false, true)
     assert.same({ "aaaaaaa", "bbbbbbb", "bbbbbbb" }, ids)
     _, ids = marker.take("*   aaaaaaa one\n|\\  \n| * bbbbbbb two\n", "oneline", true)
     assert.same({ "aaaaaaa", "aaaaaaa", "bbbbbbb" }, ids)
@@ -146,9 +192,7 @@ describe("marker.reader", function()
 
   it("reads with the user's format at once when it needs nothing more", function()
     local host, got = setup({ "--format=%s" })
-    assert.truthy(
-      ran(host.runs[1]):find("log --pretty=tformat:%x1b[7777m%s%w()%x1e%H%x1f", 1, true)
-    )
+    assert.truthy(ran(host.runs[1]):find("log --pretty=tformat:%x1b[7777m%x1e%H%x1f%s", 1, true))
     host.finish({ code = 0, stdout = ("\27[7777mone\30%s\31\n"):format(A), stderr = "" })
     assert.equal("one\n", got.result.stdout)
     assert.same({ { A } }, got.data.entries)
@@ -158,7 +202,7 @@ describe("marker.reader", function()
     local host, got = setup({})
     assert.truthy(ran(host.runs[1]):find("config --get-regexp", 1, true))
     host.finish({ code = 0, stdout = "pretty.x a\nformat.pretty %s\n", stderr = "" })
-    assert.truthy(ran(host.runs[2]):find("log --pretty=tformat:%x1b[7777m%s", 1, true))
+    assert.truthy(ran(host.runs[2]):find("log --pretty=tformat:%x1b[7777m%x1e%H%x1f%s", 1, true))
     host.finish({ code = 0, stdout = ("\27[7777mone\30%s\31\n"):format(A), stderr = "" })
     assert.equal("one\n", got.result.stdout)
   end)

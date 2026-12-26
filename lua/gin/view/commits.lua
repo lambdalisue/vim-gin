@@ -55,7 +55,7 @@ end
 ---@param id? string
 ---@return string[]
 function M.branches(ctx, id)
-  local argv = { "for-each-ref", "--format=%(refname:short)", "refs/heads" }
+  local argv = { "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads" }
   if id then
     argv[#argv + 1] = "--points-at=" .. id
   end

@@ -29,7 +29,8 @@ local function split(argv)
 end
 
 support.file_action(actions, function(ctx)
-  return (split(ctx.meta.parsed.argv)), ctx.first
+  local line = (ctx.meta.data.blame or {})[ctx.first]
+  return (split(ctx.meta.parsed.argv)), line and line.number or ctx.first
 end)
 
 action.openers(
@@ -61,7 +62,7 @@ action.openers(
     support.open(
       ctx,
       "blame",
-      support.join({ line.previous }, options, { "--", line.previous_path }),
+      support.join({ line.previous }, blame.whole(options), { "--", line.previous_path }),
       opener,
       blame.origin(changed, line.original)
     )

@@ -154,4 +154,33 @@ return {
       )
     end,
   },
+  {
+    "arguments of any length are shown, or refused where the editor cannot",
+    function()
+      h.repository()
+      h.ex("silent! only")
+      h.ex("messages clear")
+      local long = ("x"):rep(4200)
+      h.ex("GinBuffer rev-parse --sq-quote " .. long)
+      h.eventually(function()
+        return h.lines()[1] == " '" .. long .. "'"
+          or h.messages():find("too long for the name of a buffer", 1, true) ~= nil
+      end)
+    end,
+  },
+  {
+    "a NUL cuts no line short",
+    function()
+      local dir = h.repository()
+      h.commit(dir, "one")
+      h.commit(dir, "two")
+      h.ex("enew!")
+      h.ex("GinBuffer log -z --format=%s")
+      h.eventually(function()
+        return vim.fn.eval("len(getline(1))") == 8 or #h.lines() > 1
+      end, function()
+        return vim.fn.eval("string(getline(1, '$'))")
+      end)
+    end,
+  },
 }

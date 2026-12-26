@@ -98,6 +98,7 @@ M.COMMANDS = {
           line = buf.path == host.bufname() and host.line(buf.bufnr) or line
         end
       end
+      local number = line
       view.open(gin, host, "blame", argv, {
         cwd = root,
         opener = type(opener) == "string" and opener or nil,
@@ -105,7 +106,9 @@ M.COMMANDS = {
         monochrome = options.monochrome ~= nil,
         mods = opts.mods,
         reload = opts.bang,
-        line = line,
+        line = number and function(meta)
+          return require("gin.blame").row(meta.data.blame or {}, number)
+        end or nil,
       })
     end,
   },

@@ -226,13 +226,24 @@ end
 ---@param remote string
 ---@return string
 local function push_destination(ctx, name, remote)
-  local told = support.ask(ctx, {
-    "for-each-ref",
-    "--format=%(push:remotename) %(push:remoteref) %(upstream:remotename) %(upstream:remoteref)",
-    "refs/heads/" .. name,
-  })
-  local to, set, from, followed = told:match("^(%S*) (%S*) (%S*) (%S*)$")
-  if to == remote and set ~= "" then
+  local setting = "branch." .. name .. ".pushRemote"
+  -- git tells the ref for the remote it would choose alone. -c takes no name
+  -- with a "=", and --config-env, which does, is not in every git.
+  local chosen = name:find("=", 1, true) and { "--config-env=" .. setting .. "=GIN_PUSH_REMOTE" }
+    or { "-c", setting .. "=" .. remote }
+  local result = ctx.gin.git(
+    support.join(chosen, {
+      "for-each-ref",
+      "--format=%(push:remoteref) %(upstream:remotename) %(upstream:remoteref)",
+      "refs/heads/" .. name,
+    }),
+    { cwd = ctx.meta.parsed.root, env = { GIN_PUSH_REMOTE = remote } }
+  ) --[[@as gin.RunResult]]
+  if result.code ~= 0 then
+    error("gin: " .. result.stderr:gsub("\n+$", ""), 0)
+  end
+  local set, from, followed = result.stdout:match("^(%S*) (%S*) (%S*)\n")
+  if set ~= "" then
     return set
   end
   local default = support.query(ctx, { "config", "push.default" }).stdout
@@ -288,7 +299,8 @@ actions.pull = {
     local name = local_branch(ctx)
     local options = { cwd = ctx.meta.parsed.root }
     if
-      support.query(ctx, { "symbolic-ref", "--quiet", "--short", "HEAD" }).stdout == name .. "\n"
+      support.query(ctx, { "symbolic-ref", "--quiet", "HEAD" }).stdout
+      == "refs/heads/" .. name .. "\n"
     then
       ctx.gin.command({ "pull" }, options)
       return

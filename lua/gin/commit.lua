@@ -17,7 +17,8 @@ local FORMAT = "%H%x1f%h%x1f%an%x1f%ae%x1f%s"
 -- may hold more than anyone ever moves over.
 local BEFORE, AFTER = 200, 800
 
----Per host, per commit: what is known, or false while git is asked.
+---Per host, per commit: what is known, or false while git is asked and once
+---it did not tell, for a redraw not to ask again without end.
 ---@type table<gin.Host, table<string, gin.CommitSummary|false>>
 local known = setmetatable({}, { __mode = "k" })
 
@@ -78,22 +79,22 @@ function M.at(host, meta, lnum, gin)
     of[id] = false
   end
   host.defer(0, function()
-    gin.git({ "log", "--no-walk=unsorted", "--stdin", "--format=" .. FORMAT }, {
+    gin.git({ "log", "--no-walk=unsorted", "--ignore-missing", "--stdin", "--format=" .. FORMAT }, {
       cwd = meta.parsed.root,
       stdin = table.concat(ids, "\n") .. "\n",
     }, function(result)
+      local told = false
       for line in result.stdout:gmatch("[^\n]+") do
         local id, short, author, email, subject =
           line:match("^(.-)\031(.-)\031(.-)\031(.-)\031(.*)$")
         if id then
           of[id] = { short = short, author = author, email = email, subject = subject }
+          told = true
         end
       end
-      for _, id in ipairs(ids) do
-        -- One git failed to tell of may be told of next time.
-        of[id] = of[id] or nil
+      if told then
+        host.redraw_statusline()
       end
-      host.redraw_statusline()
     end)
   end)
   return nil
