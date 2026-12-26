@@ -1,0 +1,146 @@
+-- What plugin/gin_lua.vim calls: hand the running editor's host and the public
+-- API to the core, and show a failure as an error message rather than a
+-- traceback.
+
+local host = require("gin.host")
+local gin = require("gin")
+
+local M = {}
+
+---@param fn function
+local function report(fn, ...)
+  local ok, err = pcall(fn, ...)
+  if not ok then
+    host.echo(tostring(err), "ErrorMsg")
+  end
+end
+
+---@param line string the arguments of :Gin as typed
+function M.gin(line)
+  report(require("gin.command.bare").command, host, line)
+end
+
+---@param line string the arguments of :GinBuffer as typed
+---@param bang integer
+---@param mods string
+function M.gin_buffer(line, bang, mods)
+  report(require("gin.command.buffer").command, gin, host, line, { bang = bang == 1, mods = mods })
+end
+
+---Fill a gin:// buffer the editor is reading (BufReadCmd).
+---@param bufnr integer
+---@param name string
+function M.read_buffer(bufnr, name)
+  report(require("gin.view").read, gin, host, bufnr, name)
+end
+
+---Run the action `name` of `bufnr` on its lines `first`..`last`, as a key
+---mapped to it asks.
+---@param bufnr integer
+---@param name string
+---@param first integer
+---@param last integer
+function M.action(bufnr, name, first, last)
+  report(require("gin.action").run, gin, host, bufnr, name, first, last, { key = true })
+end
+
+---Jump `count` blocks forward or back from the cursor of `bufnr`, as ]] and
+---[[ do.
+---@param bufnr integer
+---@param forward integer 1 for forward, 0 for back
+---@param count integer
+function M.block(bufnr, forward, count)
+  report(require("gin.view").move_block, host, bufnr, forward == 1, count)
+end
+
+---Free what is kept for a gin:// buffer being unloaded (BufUnload).
+---@param bufnr integer
+function M.forget_buffer(bufnr)
+  require("gin.view").forget(host, bufnr)
+end
+
+---The statusline of the view in the window `winid` as a 'statusline' format, highlighted
+---and told the worktree of when `active`, the window of the current
+---buffer. It never fails: anything wrong gives the plain one.
+---@param winid integer the window drawn
+---@param active boolean
+---@return string
+function M.statusline(winid, active)
+  local bufnr = vim.fn.winbufnr(winid)
+  local ok, parts = pcall(require("gin.statusline").parts, host, bufnr, active)
+  local glyph = require("gin.glyph")
+  local glyphs_ok, glyphs = pcall(glyph.resolve, host)
+  return require("gin.host.common").statusline(
+    ok and parts or nil,
+    active,
+    glyphs_ok and glyphs or glyph.PRESETS[glyph.DEFAULT_PRESET]
+  )
+end
+
+---Follow the cursor of a gin:// buffer (CursorMoved).
+---@param bufnr integer
+function M.cursor_moved(bufnr)
+  report(require("gin.view").cursor_moved, host, bufnr)
+  report(require("gin.view.detail").cursor_moved, gin, host, bufnr)
+end
+
+---Make the lines of a gin:// buffer shown in a window wrap after its
+---annotation there, as wide as it was last read (BufWinEnter).
+---@param bufnr integer
+function M.buffer_shown(bufnr)
+  report(require("gin.host.common").wrap_after_annotation, bufnr, host.list)
+end
+
+---Show the detail panel again in a gin:// buffer's window entered
+---(BufEnter, WinEnter).
+---@param bufnr integer
+function M.detail_entered(bufnr)
+  report(require("gin.view.detail").entered, gin, host, bufnr)
+end
+
+---Close the detail panel of a gin:// buffer whose window or buffer is left
+---(WinLeave, BufLeave).
+---@param bufnr integer
+function M.detail_left(bufnr)
+  report(require("gin.view.detail").close, host, bufnr)
+end
+
+---Forget whether the detail panel shows in the window `winid`, closed
+---(WinClosed).
+---@param winid integer
+function M.window_closed(winid)
+  report(require("gin.view.detail").window_closed, host, winid)
+end
+
+---Put the detail panels shown back in place (WinScrolled, VimResized).
+function M.windows_scrolled()
+  report(require("gin.view.detail").scrolled, gin, host)
+end
+
+---Hand what a gin:// buffer to edit holds back to git (BufWriteCmd).
+---@param bufnr integer
+function M.write_buffer(bufnr)
+  report(require("gin.view").write, gin, host, bufnr)
+end
+
+---Refresh every loaded gin:// buffer (User GinCommandPost).
+function M.reload_buffers()
+  report(require("gin.view").reload, gin, host)
+end
+
+---A failure offers nothing rather than interrupting the command line.
+---@param command? gin.CompletedCommand
+local function complete(cmdline, cursorpos, command)
+  local ok, candidates = pcall(require("gin.command.bare").complete, cmdline, cursorpos, command)
+  return host.to_list(ok and candidates or {})
+end
+
+function M.complete(_, cmdline, cursorpos)
+  return complete(cmdline, cursorpos)
+end
+
+function M.complete_buffer(_, cmdline, cursorpos)
+  return complete(cmdline, cursorpos, require("gin.command.buffer").COMMAND)
+end
+
+return M

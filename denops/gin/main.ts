@@ -22,7 +22,12 @@ import { main as mainComponentBranch } from "./component/branch.ts";
 import { main as mainComponentTraffic } from "./component/traffic.ts";
 import { main as mainComponentWorktree } from "./component/worktree.ts";
 
-export function main(denops: Denops): void {
+export async function main(denops: Denops): Promise<void> {
+  // The Lua implementation runs in place of this one.
+  if (await denops.eval("get(g:, 'gin_lua', 0)")) {
+    return;
+  }
+
   mainBare(denops);
   mainBuffer(denops);
   mainProxy(denops);

@@ -1,4 +1,4 @@
-if exists('g:loaded_gin_diff')
+if exists('g:loaded_gin_diff') || get(g:, 'gin_lua')
   finish
 endif
 let g:loaded_gin_diff = 1

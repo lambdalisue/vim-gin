@@ -1,3 +1,7 @@
+if get(g:, 'gin_lua')
+  finish
+endif
+
 if get(g:, 'gin_proxy_disable_accept_and_cancel_aliases', 0)
   finish
 endif
