@@ -86,7 +86,7 @@ return {
       h.eq(BASE:sub(1, -2), vim.fn.getreg("a"))
       h.ex("GinLog")
       h.view("log")
-      h.press("^commit", "0")
+      h.press("^●", "0")
       require("gin.action").run(require("gin"), require("gin.host"), vim.fn.bufnr(), "browse", 1, 1)
       h.eventually(function()
         local file = io.open(bin .. "/opened")

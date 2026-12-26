@@ -50,6 +50,8 @@ M.NAMES = {
   "alert",
   "checked",
   "partial",
+  "graph_commit",
+  "graph_merge",
   "border_top_left",
   "border_top",
   "border_top_right",
@@ -85,6 +87,8 @@ M.PRESETS = {
     -- One family, as ◐ is drawn larger than ● by many fonts.
     checked = u(0xF111), -- nf-fa-circle
     partial = u(0xF042), -- nf-fa-adjust
+    graph_commit = "●",
+    graph_merge = "○",
     border_top_left = "╭",
     border_top = "─",
     border_top_right = "╮",
@@ -115,6 +119,8 @@ M.PRESETS = {
     checked = "●",
     -- Not ◐, which many fonts draw larger than ●.
     partial = "•",
+    graph_commit = "●",
+    graph_merge = "○",
     border_top_left = "╭",
     border_top = "─",
     border_top_right = "╮",
@@ -144,6 +150,9 @@ M.PRESETS = {
     alert = "!",
     checked = "x",
     partial = "-",
+    -- The graph is that of git.
+    graph_commit = "",
+    graph_merge = "",
     border_top_left = "+",
     border_top = "-",
     border_top_right = "+",
@@ -168,7 +177,9 @@ function M.resolve(host)
   local preset = M.PRESETS[host.setting("glyph_preset") or ""] or M.PRESETS[M.DEFAULT_PRESET]
   local glyphs = {}
   for name, value in pairs(preset) do
-    glyphs[name] = value
+    -- With 'ambiwidth' the lines of a box may take two.
+    local wide = name:find("^border_") and host.width(value) ~= 1
+    glyphs[name] = wide and M.PRESETS.ascii[name] or value
   end
   for name, value in pairs(host.setting_dict("glyphs") or {}) do
     if
@@ -180,6 +191,18 @@ function M.resolve(host)
     end
   end
   return glyphs
+end
+
+---What the graph of a log is drawn with; nil to leave it to git, which draws
+---one in ASCII.
+---@param host gin.Host
+---@return { commit: string, merge: string }?
+function M.graph(host)
+  local glyphs = M.resolve(host)
+  if glyphs.graph_commit == "" or glyphs.graph_merge == "" then
+    return nil
+  end
+  return { commit = glyphs.graph_commit, merge = glyphs.graph_merge }
 end
 
 ---The border of a detail panel in `glyphs`, clockwise from its top-left corner.

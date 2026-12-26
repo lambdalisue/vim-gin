@@ -74,6 +74,88 @@ return {
     end,
   },
   {
+    "the log is a graph of one line for each commit where no format is named",
+    function()
+      local dir = repository()
+      h.git(dir, "switch", "--quiet", "--create", "side", "HEAD~")
+      h.git(dir, "commit", "--quiet", "--allow-empty", "-m", "four")
+      h.git(dir, "merge", "--quiet", "--no-edit", "main")
+      local function eventually(expected, shown)
+        h.eventually(function()
+          return shown() == expected
+        end, function()
+          return "expected:\n" .. expected .. "\nshown:\n" .. shown()
+        end)
+      end
+      local function shows(args, expected)
+        open("GinLog! " .. args, "log")
+        eventually(expected, function()
+          return (table.concat(h.lines(), "\n"):gsub("%f[%x]%x%x%x%x%x%x%x+", "ID"))
+        end)
+      end
+      local function graph(refs, main)
+        return table.concat({
+          "○─╮ ID" .. refs .. " Merge branch 'main' into side",
+          "│ ● ID" .. main .. " three",
+          "● │ ID four",
+          "●─╯ ID two",
+          "● ID one",
+        }, "\n")
+      end
+      shows("", graph(" (HEAD -> side)", " (main)"))
+      shows("--graph --oneline", graph(" (HEAD -> side)", " (main)"))
+      shows("--no-decorate", graph("", ""))
+      shows("-- a.lua", "● ID (main) three\n● ID two\n● ID one")
+      shows("-1 --name-only main", "● ID (main) three\n  \n  a.lua")
+      shows("--left-right --left-only main...side~", "< ID (main) three")
+      shows("--left-right --right-only main...side~", "> ID four")
+      shows("--cherry-mark --left-only main...side~", "● ID (main) three")
+      shows("--decorate=off", graph("", ""))
+      for _, value in ipairs({ "False", "", "00" }) do
+        h.git(dir, "config", "log.decorate", value)
+        shows("", graph("", ""))
+      end
+
+      local function shows_as_git(args, expected)
+        open("GinLog! " .. args, "log")
+        eventually((h.git(dir, "log", h.unpack(expected)):gsub("\n$", "")), function()
+          return table.concat(h.lines(), "\n")
+        end)
+      end
+      shows_as_git("-m --stat", { "--graph", "--oneline", "-m", "--stat" })
+      shows_as_git("--no-graph", { "--oneline" })
+      shows_as_git("--oneline", { "--oneline" })
+      -- git draws no graph with these.
+      shows_as_git("--reverse", { "--oneline", "--reverse" })
+      shows_as_git("--no-walk main side", { "--oneline", "--no-walk", "main", "side" })
+      shows_as_git("-g", { "--oneline", "-g" })
+      shows_as_git("--pretty=medium", { "--pretty=medium" })
+      shows_as_git("--source main", { "--graph", "--oneline", "--source", "main" })
+      shows_as_git("--graph --format=%s", { "--graph", "--format=%s" })
+      h.git(dir, "config", "format.pretty", "short")
+      shows_as_git("", { "--pretty=short" })
+      h.git(dir, "config", "--unset", "format.pretty")
+      h.git(dir, "notes", "add", "-m", "noted", "main")
+      shows_as_git("--notes", { "--graph", "--oneline", "--notes" })
+      h.ex("let g:gin_glyph_preset = 'ascii'")
+      local ok, err = pcall(shows_as_git, "", { "--graph", "--oneline" })
+      h.ex("unlet g:gin_glyph_preset")
+      assert(ok, err)
+    end,
+  },
+  {
+    "the log tells what git finds with --check, and leads to its commit",
+    function()
+      local dir = repository()
+      h.write(dir .. "/a.lua", { "blank ahead " })
+      h.commit(dir, "four")
+      open("GinLog --check -1", "log")
+      h.truthy(h.lines()[1]:find("^● %x+ .*four$"), h.lines()[1])
+      h.press("four$", "<CR>")
+      h.view("show")
+    end,
+  },
+  {
     "the log leads to a commit from the graph and from any built-in format",
     function()
       local dir = repository()

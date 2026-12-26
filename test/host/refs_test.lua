@@ -82,7 +82,7 @@ return {
       open("GinBranch --all -vv", "branch")
       h.press("^  topic", "<CR>")
       h.view("log")
-      h.eq(1, #vim.fn.filter(vim.fn.getline(1, "$"), "v:val =~# '^commit '"))
+      h.eq(1, #h.lines())
       open("GinBranch --all -vv", "branch")
       h.press("remotes/origin/main", "<S-CR>")
       h.view("show")

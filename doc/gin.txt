@@ -36,10 +36,10 @@ lines of those buffers.
 
 	:Gin commit
 	:GinStatus
-	:GinLog --graph --oneline --all
+	:GinLog --all
 
 The text of a view is what git prints, in git's own colors and in your own
-formats. Its lines lead somewhere: <CR> goes to what a line is about, and
+formats; only the graph of a log without one is drawn by vim-gin. Its lines lead somewhere: <CR> goes to what a line is about, and
 `a` asks for anything else that can be done there.
 
 =============================================================================
@@ -88,6 +88,7 @@ Commands ~
   round than before, and has no supplementary windows.
 - |:GinBlame| is one buffer with what git blame tells before each line,
   rather than three windows.
+- |:GinLog| without a format is a graph of one line for each commit.
 - |:GinEdit| without an argument edits the current file as it is staged.
 - `%` and quotes: arguments are split as a shell does (|gin-arguments|), and
   `|` does not end a command. Write `:execute 'Gin ++wait add .' | Gin commit`
@@ -266,6 +267,11 @@ already switches to it; with [!] it reads git again first, as |:edit| does.
 							*:GinLog*
 :GinLog[!] [++option...] [{args}]
 	`git log`, in the format the arguments or `format.pretty` name.
+	Without one it is a graph of one line for each commit, drawn with the
+	glyphs of |g:gin_glyphs|. `--no-graph` leaves the graph out;
+	`--pretty=medium` is the format of `git log`. Lines do not wrap: >vim
+		autocmd FileType gin-log setlocal wrap
+<
 
 							*:GinShow*
 :GinShow[!] [++option...] [{args}]
@@ -331,7 +337,7 @@ g:gin_{command}_default_args lists the arguments a view command or
 those put before whatever it is given; {command} is its name without "Gin", in
 lower case:
 >vim
-	let g:gin_log_default_args = ['--graph', '--oneline', '-n100']
+	let g:gin_log_default_args = ['--all', '-n100']
 	let g:gin_status_persistent_args = ['++opener=botright split']
 <
 =============================================================================
@@ -869,6 +875,9 @@ g:gin_glyphs		A |Dictionary| of glyphs, by the names below, to draw
 	selected	●	*	before a selected commit
 	checked		●	x	a file whose change is all staged
 	partial		•	-	a file whose change is partly staged
+	graph_commit	●		a commit in the graph of |:GinLog|
+	graph_merge	○		a merge there; the graph is that of git
+					where either is empty
 	commit		◉		before a commit
 	author				before the author
 	date				before how long ago

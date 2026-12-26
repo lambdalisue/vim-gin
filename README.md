@@ -12,7 +12,7 @@ lines of those buffers. It is written in Lua and needs nothing but Git.
 ```vim
 :Gin commit
 :GinStatus
-:GinLog --graph --oneline --all
+:GinLog --all
 ```
 
 **Coming from the version on denops?** Deno and denops.vim are not needed any
@@ -51,7 +51,7 @@ The other commands open views, whose lines lead somewhere:
 | --- | --- |
 | `:GinStatus` | the status, each file with a box telling how much of it is staged |
 | `:GinDiff` | a diff |
-| `:GinLog`, `:GinShow`, `:GinReflog` | the history, in your own format |
+| `:GinLog`, `:GinShow`, `:GinReflog` | the history, the log as a graph of one line for each commit or in your own format |
 | `:GinBlame` | a file with who wrote each line |
 | `:GinBranch`, `:GinTag`, `:GinStash`, `:GinWorktree` | the branches, tags, stashes and worktrees |
 | `:GinEdit` | a file as it is staged, to edit, or as it is in a commit |
@@ -110,7 +110,7 @@ local result = gin.git({ "rev-parse", "HEAD" })
 print(result.stdout)
 
 -- What :GinLog does.
-gin.view("log", { "--oneline" }, { opener = "vsplit" })
+gin.view("log", { "--all" }, { opener = "vsplit" })
 ```
 
 `:help gin` tells all of it.

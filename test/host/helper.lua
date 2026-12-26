@@ -194,4 +194,7 @@ function M.messages()
   return vim.fn.execute("messages")
 end
 
+-- Of the table in newer Lua, and a global in older.
+M.unpack = rawget(table, "unpack") or unpack
+
 return M

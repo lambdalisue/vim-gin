@@ -266,6 +266,8 @@ local function draws_graph(argv)
   return graph
 end
 
+---@alias gin.MarkerDraw fun(text: string, ids: (string|false)[], starts: table<integer, true>): string
+
 ---The full IDs of the abbreviated ones among `ids`, by those.
 ---@param gin gin.Api
 ---@param root string
@@ -303,6 +305,13 @@ local function parse_config(stdout)
   local config, last = {}, nil
   for line in stdout:gmatch("([^\n]*)\n") do
     local name, value = line:match("^(%S*pretty%S*) (.*)$")
+    if not name then
+      name, value = line:match("^(log%.decorate) (.*)$")
+    end
+    -- A name without a value is true.
+    if line == "log.decorate" then
+      name, value = line, "true"
+    end
     if name then
       config[name], last = value, name
     elseif last then
@@ -314,14 +323,22 @@ end
 
 ---The `fetch` of a view running the git words `command`, which print commits
 ---as git log does: the `entries` of the data tell the commit of each line.
----`default` is the format of a command that has one of its own.
+---`default` is the format of a command that has one of its own. `shape` may
+---put other arguments in place of those given, the format they or the user's
+---configuration name told, and draw on what git printed for them.
 ---@param command string[]
 ---@param default? string
+---@param shape? fun(argv: string[], format?: string, at?: integer, config: table<string, string>): string[], gin.MarkerDraw?
 ---@return fun(gin: gin.Api, parsed: gin.Bufname, opts: gin.GitOptions, on_exit: fun(result: gin.RunResult, data?: table))
-function M.reader(command, default)
+function M.reader(command, default, shape)
   return function(gin, parsed, opts, on_exit)
     local function read(config)
-      local marked, kind = M.prepare(parsed.argv, config, default)
+      local asked, draw = parsed.argv, nil
+      if shape then
+        local format, at = given(asked)
+        asked, draw = shape(asked, format or config["format.pretty"], at, config)
+      end
+      local marked, kind = M.prepare(asked, config, default)
       local argv = {}
       local flags = kind == "marked" and { "-c", "log.showSignature=false" } or {}
       for _, list in ipairs({ flags, command, kind == "marked" and {} or INDICATE, marked }) do
@@ -330,12 +347,14 @@ function M.reader(command, default)
         end
       end
       gin.git(argv, { cwd = opts.cwd, color = opts.color, env = FOR_PEOPLE }, function(result)
-        if result.code ~= 0 then
+        -- With --check or --exit-code, git tells by the code what it found.
+        if result.code ~= 0 and result.stdout == "" then
           on_exit(result)
           return
         end
         local text, ids, starts =
-          M.take(result.stdout, kind, draws_graph(parsed.argv), marks_sides(parsed.argv))
+          M.take(result.stdout, kind, draws_graph(asked), marks_sides(asked))
+        text = draw and draw(text, ids, starts) or text
         resolve(gin, parsed.root, ids, function(full)
           ---@type (string[]|false)[]
           local entries = {}
@@ -347,16 +366,19 @@ function M.reader(command, default)
             entry = found and { found } or entry
             entries[lnum] = entry
           end
-          on_exit({ code = 0, stdout = text, stderr = result.stderr }, { entries = entries })
+          on_exit(
+            { code = result.code, stdout = text, stderr = result.stderr },
+            { entries = entries }
+          )
         end)
       end)
     end
-    if not needs_config(parsed.argv, default) then
+    if not shape and not needs_config(parsed.argv, default) then
       read({})
       return
     end
     -- Not with --null: Vim cannot tell a null from a newline.
-    local query = { "config", "--get-regexp", "^(format[.]pretty|pretty[.].*)$" }
+    local query = { "config", "--get-regexp", "^(format[.]pretty|pretty[.].*|log[.]decorate)$" }
     gin.git(query, { cwd = opts.cwd }, function(result)
       read(result.code == 0 and parse_config(result.stdout) or {})
     end)

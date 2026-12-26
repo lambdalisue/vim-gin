@@ -56,6 +56,17 @@ describe("the glyphs vim-gin draws with", function()
     assert.same(glyph.PRESETS.ascii, glyph.resolve(host))
   end)
 
+  it("draw the border in ASCII where the lines of a box take two cells", function()
+    local host = setup()
+    ---@diagnostic disable-next-line: duplicate-set-field
+    host.width = function(text)
+      return text:find("[\128-\255]") and 2 or #text
+    end
+    local glyphs = glyph.resolve(host)
+    assert.equal(glyph.PRESETS.ascii.border_left, glyphs.border_left)
+    assert.equal(glyph.PRESETS.nerdfont.graph_commit, glyphs.graph_commit)
+  end)
+
   it("keep the preset's border where g:gin_glyphs sets one not a cell wide", function()
     local host = setup()
     host.settings.glyph_preset = "unicode"
