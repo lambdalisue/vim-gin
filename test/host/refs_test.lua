@@ -75,6 +75,62 @@ end
 
 return {
   {
+    "a list keeps one line for each entry, unfolded and out of the buffer list",
+    function()
+      local dir = repository()
+      h.write(dir .. "/a", { "stashed" })
+      h.git(dir, "stash")
+      h.git(dir, "tag", "v1")
+      h.ex("filetype plugin on")
+      h.ex("set wrap foldenable")
+      for _, view in ipairs({ "status", "log", "reflog", "branch", "tag", "stash", "worktree" }) do
+        for _ = 1, 2 do
+          open("Gin" .. view:sub(1, 1):upper() .. view:sub(2), view)
+          h.eventually(function()
+            return vim.fn.getbufvar("%", "&buflisted") == 0
+          end, view)
+          h.eq(
+            { view, 0, 0 },
+            { view, vim.fn.getwinvar(0, "&wrap"), vim.fn.getwinvar(0, "&foldenable") }
+          )
+          h.ex("enew")
+        end
+      end
+      open("GinLog", "log")
+      h.ex("new")
+      open("GinLog", "log")
+      h.eq(0, vim.fn.getbufvar("%", "&buflisted"))
+      h.ex("silent! only | enew")
+
+      h.ex("set hidden")
+      h.ex("GinTag")
+      local bufnr = vim.fn.bufnr()
+      h.ex("enew")
+      h.eventually(function()
+        return vim.fn.getbufvar(bufnr, "&filetype") == "gin-tag"
+      end, h.messages)
+      h.ex("buffer " .. bufnr)
+      h.eq({ 0, 0 }, { vim.fn.getwinvar(0, "&wrap"), vim.fn.getwinvar(0, "&foldenable") })
+      h.ex("enew | set hidden&")
+
+      h.ex("GinLog ++opener=tabedit -2")
+      bufnr = vim.fn.bufnr()
+      h.ex("tabprevious")
+      h.eventually(function()
+        return vim.fn.getbufvar(bufnr, "&filetype") == "gin-log"
+      end, h.messages)
+      h.ex("tabnext")
+      h.eq(0, vim.fn.getwinvar(0, "&wrap"))
+      h.ex("tabclose | silent! only")
+
+      vim.fn.bufload(vim.fn.bufadd(dir .. "/a"))
+      require("gin.host").open(dir .. "/a", {})
+      h.eq(1, vim.fn.getbufvar("%", "&buflisted"))
+      h.eq({ 1, 1 }, { vim.fn.getwinvar(0, "&wrap"), vim.fn.getwinvar(0, "&foldenable") })
+      h.ex("filetype plugin off")
+    end,
+  },
+  {
     "<CR> leads from a branch to its log, and <S-CR> to its commit",
     function()
       local dir = repository()

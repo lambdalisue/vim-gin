@@ -112,6 +112,8 @@ Variables that are gone ~
 
 	g:gin_proxy_...		See the next section.
 	g:gin_difffold_prefixes g:gin_chaperon_supplement_...
+	g:gin_{view}_parse_pattern
+				A line leads to its commit in any format.
 
 Editor and password prompts ~
 
@@ -156,8 +158,23 @@ Some of the names used often:
 	chaperon		patch, on a file in conflict
 	restore, restore:staged	discard:worktree, unstage
 	fixup:instant-fixup	fixup:staged
+	rebase:instant-drop	drop
+	rebase:i		rebase:interactive
 	new, move		branch:new, rename
 	delete:force		delete, which asks when not merged
+
+`fixup` means something else now: it joins the commit of the line to its
+parent, where it made a `fixup!` commit of what is staged before.
+
+Nothing takes the place of these; run git with |:Gin|:
+
+	status		restore:ours restore:theirs restore:conflict:... rm
+			chaperon:ours chaperon:theirs patch:head
+			patch:worktree
+	commits		fixup:fixup fixup:amend fixup:reword reset:merge
+			reset:keep rebase:x rebase:i:x tag:sign tag:...:force
+	branch		new:force new:orphan
+	every view	echo
 
 Staying on denops ~
 
@@ -221,6 +238,12 @@ Those that show the text of files (|:GinBuffer|, |:GinDiff|, |:GinLog|, |:GinSho
 A buffer opens at once and fills when git answers. Opening one that is open
 already switches to it; with [!] it reads git again first, as |:edit| does.
 
+The views that are lists (|:GinStatus|, |:GinLog|, |:GinReflog|, |:GinBranch|,
+|:GinTag|, |:GinStash| and |:GinWorktree|) do not wrap long lines and stay out
+of the buffer list. To have it another way: >vim
+	autocmd FileType gin-log setlocal wrap buflisted
+<
+
 							*:Gin*
 :Gin [++option...] [{args}]
 	Run `git {args}` and echo what it printed, in |hl-ErrorMsg| when it
@@ -269,9 +292,7 @@ already switches to it; with [!] it reads git again first, as |:edit| does.
 	`git log`, in the format the arguments or `format.pretty` name.
 	Without one it is a graph of one line for each commit, drawn with the
 	glyphs of |g:gin_glyphs|. `--no-graph` leaves the graph out;
-	`--pretty=medium` is the format of `git log`. Lines do not wrap: >vim
-		autocmd FileType gin-log setlocal wrap
-<
+	`--pretty=medium` is the format of `git log`.
 
 							*:GinShow*
 :GinShow[!] [++option...] [{args}]

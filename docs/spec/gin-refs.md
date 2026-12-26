@@ -6,6 +6,9 @@ prints, `:GinStash` what `git stash list {args}` prints, and `:GinWorktree`
 what `git worktree list {args}` prints. All take `++option`s first; how the
 buffer is read, named and refreshed is told in `gin-buffer.md`.
 
+Like `:GinStatus`, `:GinLog` and `:GinReflog`, they are lists: a line that is
+too long does not wrap, and the buffer stays out of the buffer list.
+
 `--list` makes a name among the arguments a pattern: opening a view, or
 reading it again, never makes, moves or deletes anything.
 

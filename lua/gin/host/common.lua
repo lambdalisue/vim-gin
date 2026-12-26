@@ -114,11 +114,21 @@ function M.open(name, opts)
     read_as(opts.args)
     return vim.fn.bufnr()
   end
+  local unlisted
+  for bufnr = 1, name:find("^gin://") and vim.fn.bufnr("$") or 0 do
+    if vim.fn.bufloaded(bufnr) == 1 and vim.fn.bufname(bufnr) == name then
+      unlisted = vim.fn.getbufvar(bufnr, "&buflisted") == 0 and bufnr or nil
+    end
+  end
   local command = (opts.opener or "edit") .. " " .. M.fnameescape(name)
   if opts.mods and opts.mods ~= "" then
     command = opts.mods .. " " .. command
   end
   M.ex(command)
+  -- An :edit lists the buffer it goes to, though it may not read it again.
+  if unlisted and vim.fn.bufnr() == unlisted then
+    vim.fn.setbufvar(unlisted, "&buflisted", 0)
+  end
   read_as(opts.args)
   return vim.fn.bufnr()
 end
@@ -694,6 +704,18 @@ function M.finish(bufnr, filetype, title, editable, fresh, writable, modified)
   -- 'filetype': a buffer loaded again sets it anew, for FileType to run.
   if fresh or vim.fn.getbufvar(bufnr, "&filetype") ~= filetype then
     vim.fn.setbufvar(bufnr, "&filetype", filetype)
+    -- What a filetype plugin sets for the window came to none: the windows of
+    -- other tab pages are not looked at.
+    if vim.fn.bufwinid(bufnr) == -1 then
+      local again = "let &l:filetype = &l:filetype"
+      local elsewhere = ("map(win_findbuf(%d), {_, w -> win_execute(w, '%s')})"):format(
+        bufnr,
+        again
+      )
+      if vim.fn.eval(("empty(%s)"):format(elsewhere)) == 1 then
+        M.ex(("autocmd BufWinEnter <buffer=%d> ++once ++nested %s"):format(bufnr, again))
+      end
+    end
   end
 end
 

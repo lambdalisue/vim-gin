@@ -4,6 +4,7 @@ endif
 let b:did_ftplugin = 1
 
 setlocal nolist nospell nomodeline
+setlocal nowrap nofoldenable nobuflisted
 
-" A graph cannot go on in a wrapped line.
-setlocal nowrap
+" Without it, ftplugin.vim leaves out a buffer read again after it was unloaded.
+let b:undo_ftplugin = 'setlocal list< spell< modeline< wrap< foldenable< buflisted<'
