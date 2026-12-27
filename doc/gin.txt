@@ -276,7 +276,8 @@ of the buffer list. To have it another way: >vim
 :GinEdit[!] [++option...] [{commit}] [{path}]
 	Open the file {path}, by default that of the current buffer, as it is
 	staged; |:w| stages what the buffer holds and leaves the file of the
-	worktree alone. With {commit}, open it as it is there, read-only.
+	worktree alone. With {commit}, open it as it is there, read-only. A
+	byte order mark is not shown, and is staged again as it was.
 
 							*:GinPatch*
 :GinPatch [++option...] [{commit}] [{path}]

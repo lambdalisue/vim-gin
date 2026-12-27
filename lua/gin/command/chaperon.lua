@@ -67,11 +67,16 @@ function M.open(gin, host, root, path, params)
       texts.read_whole(host, text, params)
     end
   end
+  -- In a conflict of the first line the mark stands after a marker, where it
+  -- is part of a line. Every pane then has it in its lines, also when read
+  -- again, so that taking a side neither loses the mark nor doubles it.
+  local _, bom = texts.without_bom(content)
   local function name(view_name, argv, optional)
-    return view.name(gin, host, view_name, argv, {
-      cwd = root,
-      params = { enc = params.enc, optional = optional },
-    })
+    local own = { enc = params.enc, optional = optional }
+    if not bom then
+      own.bom = true
+    end
+    return view.name(gin, host, view_name, argv, { cwd = root, params = own })
   end
   local function side(title, stage, label)
     return {

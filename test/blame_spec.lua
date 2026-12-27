@@ -84,6 +84,17 @@ describe("gin.blame", function()
     assert.same({ "\27[31mred\27[m" }, texts)
   end)
 
+  it("takes the byte order mark off the first line of the file alone", function()
+    local BOM = "\239\187\191"
+    local function shown(number)
+      local parsed = { { content = BOM .. "one", original = 1, number = number, path = "a" } }
+      return (blame.split({ "aaaaaaaa 1) " .. BOM .. "one" }, {}, parsed))
+    end
+    assert.same({ "one" }, shown(1))
+    -- The first line shown, as with -L, need not be that of the file.
+    assert.same({ BOM .. "one" }, shown(2))
+  end)
+
   it("tells the age of a line in one unit, as git rounds it", function()
     local MINUTE, HOUR, DAY = 60, 3600, 86400
     for _, case in ipairs({

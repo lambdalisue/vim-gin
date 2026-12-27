@@ -158,7 +158,7 @@ return {
     elseif lines[1] then
       texts = {}
       for lnum, line in ipairs(lines) do
-        texts[lnum] = (line.content:gsub("\r$", ""))
+        texts[lnum] = (blame.text(line))
       end
       blame.look_past_roots(lines, meta.data.boundaries or "")
       annotations = blame.tell(host, lines, os.time(), glyph.resolve(host))
@@ -168,6 +168,7 @@ return {
     end
     meta.lines, meta.spans = texts, {}
     meta.data.blame, meta.data.annotations = lines, annotations
+    meta.data.marked = lines[1] ~= nil and select(2, blame.text(lines[1]))
     for lnum, line in ipairs(lines) do
       meta.entries[lnum] = line.id and { line.id } or false
     end
