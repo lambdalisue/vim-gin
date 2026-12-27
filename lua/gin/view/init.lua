@@ -369,8 +369,11 @@ function M.read(gin, host, bufnr, name)
         local line = of_diff and of_diff[lnum]
         if of_diff then
           return line ~= nil and (line.old or line.new) ~= nil
+        elseif meta.data.blame then
+          -- The byte order mark taken off a file told that it is in UTF-8.
+          return not meta.data.marked
         end
-        return meta.data.blame ~= nil or meta.lines[lnum]:find("^[+-]") ~= nil
+        return meta.lines[lnum]:find("^[+-]") ~= nil
       end)
     end
     local groups = {}

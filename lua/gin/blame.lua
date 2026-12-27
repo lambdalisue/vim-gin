@@ -3,6 +3,7 @@
 local ansi = require("gin.ansi")
 local fit = require("gin.view.detail_text").fit
 local quoted = require("gin.quoted")
+local without_bom = require("gin.text").without_bom
 
 local M = {}
 
@@ -137,6 +138,19 @@ function M.look_past_roots(lines, stdout)
   end
 end
 
+---The text of `line` to show: without the end of a line of DOS, nor the byte
+---order mark the file may start with.
+---@param line { content: string, number: integer }
+---@return string text
+---@return boolean marked whether it had the mark
+function M.text(line)
+  local text, bom = line.content:gsub("\r$", ""), nil
+  if line.number == 1 then
+    text, bom = without_bom(text)
+  end
+  return text, bom ~= nil
+end
+
 ---Split the lines `git blame` shows into the file and what is told before
 ---each of its lines; nil when they are not the lines `parsed` tells of.
 ---@param shown string[]
@@ -161,7 +175,7 @@ function M.split(shown, spans, parsed)
     if cut < 0 or line:sub(cut + 1) ~= content then
       return nil
     end
-    texts[lnum] = (parsed[lnum].content:gsub("\r$", ""))
+    texts[lnum] = (M.text(parsed[lnum]))
     local width = #(line:sub(1, cut):gsub("%s+$", ""))
     annotations[lnum] = chunks(line, width, by_line[lnum] or {})
   end

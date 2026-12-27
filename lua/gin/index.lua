@@ -117,7 +117,8 @@ local function text_of(host, file, lines, ends)
   local there = host.read_file(file)
   ends = texts.beside(ends, there)
   for _, no_eol in ipairs({ true, false }) do
-    local text = texts.write(lines, { eol = ends.eol, encode = ends.encode, no_eol = no_eol })
+    local text =
+      texts.write(lines, { eol = ends.eol, encode = ends.encode, no_eol = no_eol, bom = ends.bom })
     if there == text then
       return text, ends
     end

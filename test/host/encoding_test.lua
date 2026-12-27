@@ -4,6 +4,9 @@ local h = dofile("test/host/helper.lua")
 local NICHI, HON = "\147\250", "\150\123"
 local NICHI8, HON8 = "\230\151\165", "\230\156\172"
 
+-- The byte order mark of UTF-8.
+local BOM = "\239\187\191"
+
 local function put(path, text)
   require("gin.host").write_file(path, text)
 end
@@ -11,6 +14,18 @@ end
 ---A repository whose file a holds `text`, committed.
 local function holding(text)
   local dir = h.repository()
+  put(dir .. "/a", text)
+  h.commit(dir, "first")
+  h.ex("silent! only")
+  return dir
+end
+
+---A repository whose file a holds `text`, committed byte for byte.
+local function holding_as_is(text)
+  -- One of vim-gin left open would decide the worktree.
+  h.ex("silent! %bwipeout!")
+  local dir = h.repository()
+  h.git(dir, "config", "core.autocrlf", "false")
   put(dir .. "/a", text)
   h.commit(dir, "first")
   h.ex("silent! only")
@@ -539,6 +554,203 @@ return {
       end)
       h.truthy(vim.fn.eval("&fileencoding") ~= "cp932")
       h.truthy(h.messages():find("does not fit", 1, true), h.messages())
+    end,
+  },
+  {
+    ":GinEdit hides the byte order mark of a file and stages it again",
+    function()
+      for _, command in ipairs({ "GinEdit a", "GinEdit ++enc=sjis a" }) do
+        local text = BOM .. "one\r\n" .. NICHI8 .. "\r\n"
+        local dir = holding_as_is(text)
+        h.ex(command)
+        h.view("edit")
+        h.eq({ "one", NICHI8 }, h.lines())
+        h.ex("silent w!")
+        h.eq(text, staged(dir))
+        vim.fn.setline(1, "ONE")
+        h.ex("silent w")
+        vim.fn.setline(2, "two")
+        h.ex("silent w")
+        h.eq(BOM .. "ONE\r\ntwo\r\n", staged(dir))
+      end
+    end,
+  },
+  {
+    ":GinPatch hides the byte order mark in every pane and stages it again",
+    function()
+      local host = require("gin.host")
+      local dir = holding_as_is(BOM .. "one\ntwo\n")
+      put(dir .. "/a", BOM .. "ONE\ntwo\n")
+      h.ex("GinPatch a")
+      h.view("patch")
+      h.eventually(function()
+        return host.lines(vim.fn.winbufnr(1))[1] == "one"
+      end, "the left pane shows something else")
+      h.eq({ "one", "two" }, h.lines())
+      h.eq({ "ONE", "two" }, host.lines(vim.fn.winbufnr(3)))
+      h.press("^one", "dor")
+      h.ex("silent w")
+      h.eq(BOM .. "ONE\ntwo\n", staged(dir))
+    end,
+  },
+  {
+    ":GinEdit stages the byte order mark of a file with no newline or no text",
+    function()
+      for _, text in ipairs({ BOM .. "one", BOM }) do
+        local dir = holding_as_is(text)
+        h.ex("GinEdit a")
+        h.view("edit")
+        h.eq({ text:sub(4) }, h.lines())
+        h.ex("silent w!")
+        h.eq(text, staged(dir))
+      end
+    end,
+  },
+  {
+    "a file of a byte order mark alone is taken out of the index only without a line",
+    function()
+      for text, kept in pairs({ [BOM] = true, [BOM .. "one\n"] = false }) do
+        local dir = holding_as_is(text)
+        vim.fn.delete(dir .. "/a")
+        h.ex("GinEdit a")
+        h.view("edit")
+        if not kept then
+          h.ex("silent %delete _")
+        end
+        h.ex("silent w!")
+        h.eq(kept and "a\n" or "", h.git(dir, "ls-files"))
+      end
+    end,
+  },
+  {
+    ":GinEdit keeps the byte order mark the file of the worktree has lost",
+    function()
+      local dir = holding_as_is(BOM .. "one\n")
+      put(dir .. "/a", "one\n")
+      h.ex("GinEdit a")
+      h.view("edit")
+      h.ex("silent w!")
+      h.eq(BOM .. "one\n", staged(dir))
+    end,
+  },
+  {
+    "the byte order mark tells that the first line is in UTF-8 among others that are not",
+    function()
+      -- The first line of the latter would be another character in EUC-JP, and
+      -- that of the former is the second one, which is in it.
+      for _, first in ipairs({ NICHI8, "\196\165" }) do
+        local text = BOM .. first .. "\n\198\252\n"
+        local dir = holding_as_is(text)
+        h.ex("GinEdit ++enc=euc-jp a")
+        h.view("edit")
+        h.eq({ first, NICHI8 }, h.lines())
+        h.ex("silent w!")
+        h.eq(text, staged(dir))
+      end
+      local dir = vim.fn.getcwd()
+      vim.fn.setline(1, HON8)
+      h.ex("silent w")
+      h.eq(BOM .. HON8 .. "\n\198\252\n", staged(dir))
+    end,
+  },
+  {
+    ":GinEdit of a commit hides the byte order mark",
+    function()
+      holding_as_is(BOM .. "one\r\n")
+      h.ex("GinEdit HEAD a")
+      h.view("file")
+      h.eq({ "one" }, h.lines())
+    end,
+  },
+  {
+    ":GinBlame hides the byte order mark",
+    function()
+      -- In EUC-JP, the bytes of the e with an acute accent are another one.
+      for _, line in ipairs({ "one", "\195\169", "+\195\169" }) do
+        holding_as_is(BOM .. line .. "\r\ntwo\r\n")
+        for _, args in ipairs({ "a", "-s a", "HEAD a", "++enc=euc-jp a", "++enc=euc-jp -s a" }) do
+          h.ex("GinBlame " .. args)
+          h.view("blame")
+          h.eq({ line, "two" }, h.lines())
+        end
+      end
+    end,
+  },
+  {
+    ":GinChaperon hides the byte order mark and writes it back",
+    function()
+      local dir = holding_as_is(BOM .. "1\n2\n3\n")
+      h.git(dir, "checkout", "--quiet", "-b", "topic")
+      put(dir .. "/a", BOM .. "1\n2\nt\n")
+      h.commit(dir, "theirs")
+      h.git(dir, "checkout", "--quiet", "-")
+      put(dir .. "/a", BOM .. "1\n2\no\n")
+      h.commit(dir, "ours")
+      require("gin").git({ "merge", "topic" }, { cwd = dir })
+      h.ex("GinChaperon a")
+      h.view("chaperon")
+      h.eq("1", h.lines()[1])
+      h.press("^o", "dor")
+      h.eq({ "1", "2", "t" }, h.lines())
+      h.ex("silent w")
+      h.eq(BOM .. "1\n2\nt\n", require("gin.host").read_file(dir .. "/a"))
+    end,
+  },
+  {
+    ":GinChaperon keeps the byte order mark in a conflict of the first line",
+    function()
+      local dir = holding_as_is(BOM .. "1\n")
+      h.git(dir, "checkout", "--quiet", "-b", "topic")
+      put(dir .. "/a", BOM .. "t\n")
+      h.commit(dir, "theirs")
+      h.git(dir, "checkout", "--quiet", "-")
+      put(dir .. "/a", BOM .. "o\n")
+      h.commit(dir, "ours")
+      require("gin").git({ "merge", "topic" }, { cwd = dir })
+      h.ex("GinChaperon a")
+      h.view("chaperon")
+      local host = require("gin.host")
+      h.eventually(function()
+        return #host.lines(vim.fn.winbufnr(1)) == 1 and #host.lines(vim.fn.winbufnr(3)) == 1
+      end, "a side is empty")
+      -- Once on the conflict, and once on what it left.
+      h.ex("silent normal gg")
+      h.ex("silent normal dor")
+      h.ex("silent normal dol")
+      h.ex("silent w")
+      h.eq(BOM .. "o\n", require("gin.host").read_file(dir .. "/a"))
+    end,
+  },
+  {
+    ":GinChaperon writes one byte order mark when the first conflict was resolved elsewhere",
+    function()
+      local host = require("gin.host")
+      -- Conflicts with fewer lines between them would be one.
+      local between = "2\n3\n4\n5\n6\n7\n8\n"
+      local dir = holding_as_is(BOM .. "1\n" .. between .. "9\n")
+      h.git(dir, "checkout", "--quiet", "-b", "topic")
+      put(dir .. "/a", BOM .. "t1\n" .. between .. "t9\n")
+      h.commit(dir, "theirs")
+      h.git(dir, "checkout", "--quiet", "-")
+      put(dir .. "/a", BOM .. "o1\n" .. between .. "o9\n")
+      h.commit(dir, "ours")
+      require("gin").git({ "merge", "topic" }, { cwd = dir })
+      h.ex("GinChaperon a")
+      h.view("chaperon")
+      h.eventually(function()
+        return #host.lines(vim.fn.winbufnr(1)) == 9 and #host.lines(vim.fn.winbufnr(3)) == 9
+      end, "a side is empty")
+      local text = assert(host.read_file(dir .. "/a"), "no file")
+      put(dir .. "/a", BOM .. "o1\n" .. text:match("2\n3\n.*"))
+      h.ex("edit!")
+      h.eventually(function()
+        return h.lines()[2] == "2"
+      end, "not read again")
+      h.ex("silent normal gg")
+      h.ex("silent normal dor")
+      h.press("^o9", "dor")
+      h.ex("silent w")
+      h.eq(BOM .. "t1\n" .. between .. "t9\n", host.read_file(dir .. "/a"))
     end,
   },
 }

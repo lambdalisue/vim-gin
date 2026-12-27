@@ -5,9 +5,10 @@ showing the file `{path}`, by default the one of the current buffer, as it is
 in `{commit}`, or in the worktree without one. `{args}` are options of
 `git blame`.
 
-The buffer holds the file itself, highlighted as the file is. Who wrote a line
-shows before it as virtual text, so searching and yanking find the file alone.
-Asked for from the file, it opens at the line of the cursor.
+The buffer holds the file itself, but for a byte order mark, highlighted as the
+file is. Who wrote a line shows before it as virtual text, so searching and
+yanking find the file alone. Asked for from the file, it opens at the line of
+the cursor.
 
 How long ago, by whom and what for a line was written is told once for each run
 of lines of one commit, on the first of them, and a border beside the lines

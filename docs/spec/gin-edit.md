@@ -10,8 +10,9 @@ A file as it is staged can be edited, and `:w` stages what the buffer holds.
 The file of the worktree is never touched. A file git does not know yet starts
 empty.
 
-What is staged keeps its mode and its line ends, and passes through the
-filters `.gitattributes` names, as with `git add`.
+What is staged keeps its mode, its line ends and its byte order mark, which the
+buffer does not show, and passes through the filters `.gitattributes` names, as
+with `git add`.
 
 `++enc={encoding}` reads a file that is not in UTF-8, and `:w` stages it in that
 encoding. `++ff={fileformat}` (`unix`, `dos` or `mac`) says where its lines end,
