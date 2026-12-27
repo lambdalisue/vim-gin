@@ -9,12 +9,17 @@ local ENDS = { unix = "\n", dos = "\r\n", mac = "\r" }
 -- backslash of the standard is a yen sign.
 local NAMES = { sjis = "cp932", ["shift_jis"] = "cp932", ["shift-jis"] = "cp932" }
 
+-- The byte order mark of UTF-8, which tells the encoding of a file and is no
+-- part of its first line.
+local BOM = "\239\187\191"
+
 local MISFIT = "gin: not to be edited, as ++enc or ++ff does not fit the file"
 
 ---What it takes to write lines back as they were read.
 ---@class gin.TextEnds
 ---@field eol? string what ends a line, a newline by default
 ---@field no_eol? boolean whether the last line ends with nothing
+---@field bom? string the byte order mark before the first line
 ---@field encode? fun(text: string): string
 ---@field undecided? fun(there: string): boolean whether the text read was in ASCII, telling no encoding, and `there` is in UTF-8
 
@@ -29,6 +34,17 @@ function M.split(text)
     lines[#lines + 1] = text:sub(after)
   end
   return lines
+end
+
+---`text` without the byte order mark a file may start with, and the mark.
+---@param text string
+---@return string text
+---@return string? bom
+function M.without_bom(text)
+  if text:sub(1, #BOM) == BOM then
+    return text:sub(#BOM + 1), BOM
+  end
+  return text, nil
 end
 
 ---@param text string
@@ -271,16 +287,19 @@ function M.file_args(host, file, params)
   return out
 end
 
----`text` read as `enc`, and what turns it back.
+---`text` read as `enc`, and what turns it back. A first line in UTF-8 stays
+---in it, edited or not, when `marked` as such by a byte order mark.
 ---@param host gin.Host
 ---@param text string
 ---@param enc string
+---@param marked boolean
 ---@return string
 ---@return fun(text: string): string
-local function decode(host, text, enc)
+local function decode(host, text, enc, marked)
   local kept = {}
-  local decoded = text:gsub("[^\n]+", function(line)
-    if is_plain(line) then
+  local first_stays = marked and is_utf8(text:match("^[^\n]*"))
+  local decoded = text:gsub("()([^\n]+)", function(at, line)
+    if is_plain(line) or first_stays and at == 1 then
       return nil
     elseif reads_as_utf8(host, line, enc) or is_marker(line) and is_utf8(line) then
       kept[line] = true
@@ -291,8 +310,8 @@ local function decode(host, text, enc)
   return decoded,
     function(written)
       return (
-        written:gsub("[^\n]+", function(line)
-          if is_plain(line) or kept[line] then
+        written:gsub("()([^\n]+)", function(at, line)
+          if is_plain(line) or kept[line] or first_stays and at == 1 then
             return nil
           end
           local encoded = host.iconv(line, "utf-8", enc)
@@ -306,7 +325,8 @@ local function decode(host, text, enc)
 end
 
 ---The lines of the file holding `text`, and what `write` takes to make the
----same text of them.
+---same text of them. A byte order mark stays in the first line only where
+---`params.bom` is set.
 ---@param host gin.Host
 ---@param text string
 ---@param params table<string, string|true>
@@ -316,11 +336,16 @@ function M.read(host, text, params)
   local enc = params.enc
   ---@type gin.TextEnds
   local ends = {}
+  local whole = text
+  if not params.bom then
+    text, ends.bom = M.without_bom(text)
+  end
   if type(enc) == "string" then
     check_encoding(host, enc)
-    local told = told_by(host, text, enc)
+    -- With the mark, which tells of UTF-8.
+    local told = told_by(host, whole, enc)
     if told ~= "utf-8" then
-      text, ends.encode = decode(host, text, enc)
+      text, ends.encode = decode(host, text, enc, ends.bom ~= nil)
     end
     if told == "plain" then
       ends.undecided = function(there)
@@ -339,7 +364,12 @@ function M.read(host, text, params)
     ends.eol = eol
     text = text:gsub(eol, "\n")
   end
-  return M.split(text), ends
+  local lines = M.split(text)
+  if ends.bom and not lines[1] then
+    -- A line, as a file with none may be taken for one to be removed.
+    lines, ends.no_eol = { "" }, true
+  end
+  return lines, ends
 end
 
 ---`ends` for writing next to `there`, another version of the file: one in
@@ -349,7 +379,7 @@ end
 ---@return gin.TextEnds
 function M.beside(ends, there)
   if there and ends.undecided and ends.undecided(there) then
-    return { eol = ends.eol, no_eol = ends.no_eol }
+    return { eol = ends.eol, no_eol = ends.no_eol, bom = ends.bom }
   end
   return ends
 end
@@ -370,12 +400,13 @@ end
 ---@param ends gin.TextEnds
 ---@return string
 function M.write(lines, ends)
+  local bom = ends.bom or ""
   if #lines == 0 then
-    return ""
+    return bom
   end
   local eol = ends.eol or "\n"
   local text = table.concat(lines, eol) .. (ends.no_eol and "" or eol)
-  return ends.encode and ends.encode(text) or text
+  return bom .. (ends.encode and ends.encode(text) or text)
 end
 
 ---The lines of the file holding `text` as `read` tells them, and an error
